@@ -9,8 +9,9 @@ export const BACKEND_DEFAULTS = Object.freeze({
   bot_enabled: true,                    // LINE agent answers automatically
   reschedule_min_hours: 24,             // the bot reschedules on its own only if pickup is more than this many hours away
   // Health/mobility words that send a booking to the owner for approval (matched as substrings, case-insensitive).
-  risk_keywords: ['ออกซิเจน', 'oxygen', 'เพิ่งผ่าตัด', 'หลังผ่าตัด', 'หกล้มบ่อย', 'ล้มบ่อย', 'ติดเตียง', 'สมองเสื่อม', 'อัลไซเมอร์', 'alzheimer', 'dementia',
-    'หลงลืมรุนแรง', 'หลงทาง', 'ต้องยก', 'ต้องอุ้ม', 'สายให้อาหาร', 'ให้อาหารทางสาย', 'ฟอกไต', 'ล้างไต', 'ชัก'],
+  // (Lifting, bed-bound, oxygen and tube feeding are refused outright: see outOfScopeWords in booking-rules.js.)
+  risk_keywords: ['เพิ่งผ่าตัด', 'หลังผ่าตัด', 'หกล้มบ่อย', 'ล้มบ่อย', 'สมองเสื่อม', 'อัลไซเมอร์', 'alzheimer', 'dementia',
+    'หลงลืมรุนแรง', 'หลงทาง', 'ฟอกไต', 'ล้างไต', 'ชัก'],
   // Words that mean a complaint: the bot stops, tells the customer the owner will call, and stays silent.
   complaint_keywords: ['ร้องเรียน', 'ไม่พอใจ', 'แย่', 'ผิดหวัง', 'โกง', 'ขอคืนเงิน', 'ฟ้อง', 'จะรีวิว', 'รีวิวแย่', 'รีวิวไม่ดี', 'ประจาน', 'สคบ'],
   complaint_silence_hours: 12,          // bot stays silent for that LINE user while the owner handles the complaint

@@ -10,7 +10,7 @@ import { bookingRow, fullDates } from '../routes/public.js';
 import { estimate, cancellation, basePrices, computeMoney } from '../../../web/src/shared/pricing.js';
 import {
   validateBooking, bkkToday, addDays, isYmd, isTime, isEveningStart, normalizePhone, PURPOSES, DISTRICTS,
-  RELATIONSHIPS, MOBILITY, COMMUNICATION, FASTING, TRANSPORT, CONSENT_VERSION,
+  RELATIONSHIPS, MOBILITY, COMMUNICATION, FASTING, TRANSPORT, CONSENT_VERSION, NO_LIFT_MESSAGE,
 } from '../../../web/src/shared/booking-rules.js';
 import { isAffirmative, consentText } from './policy.js';
 import { holdReasons, isFirstBooking, requestApproval, TEXT } from '../lib/approvals.js';
@@ -33,7 +33,7 @@ const BOOKING_FIELDS = {
   second_person: bool, errands: str, package_key: str, transport_mode: { type: 'string', enum: Object.keys(TRANSPORT) },
   use_launch_promo: { type: 'boolean', description: 'ใช้โปรเปิดตัวตามที่ตั้งค่าไว้ (ถ้ายังมีสิทธิ์)' }, consent_photo: bool,
   destination_in_bangkok: { type: 'boolean', description: 'ถามผู้ใช้ทุกครั้งว่าปลายทาง (และจุดแวะ) อยู่ในกรุงเทพฯ ไหม' },
-  needs_lifting: { type: 'boolean', description: 'ต้องช่วยยก/ย้ายตัวจากวีลแชร์ขึ้นรถหรือเตียงไหม' },
+  can_stand: { type: 'boolean', description: 'ผู้สูงอายุลุกยืนหรือลงน้ำหนักขาได้เองเมื่อมีคนประคองไหม (false = ต้องยก/อุ้ม ติดเตียง: รับไม่ได้)' },
   return_time: { type: 'string', description: 'HH:MM เวลาที่คาดว่าจะกลับถึงบ้าน (ถ้าผู้ใช้รู้)' },
 };
 
@@ -55,7 +55,7 @@ export const TOOL_SPECS = [
 ];
 
 const SCOPE_DO = ['รับที่บ้าน พาไปและอยู่ด้วยตลอดธุระ แล้วส่งกลับถึงบ้าน', 'ช่วยเดิน พยุง เข็นวีลแชร์ ถือของ', 'ช่วยติดต่อเคาน์เตอร์ ยื่นเอกสาร รอคิว จดสิ่งที่แพทย์/เจ้าหน้าที่บอก', 'อัปเดตครอบครัวทาง LINE และส่งสรุปหลังจบนัด'];
-const SCOPE_DONT = ['ไม่ใช่พยาบาล ไม่ให้ยา ไม่ฉีดยา ไม่ทำแผล ไม่ทำหัตถการทางการแพทย์', 'ไม่ให้คำแนะนำทางการแพทย์', 'ไม่ใช่รถพยาบาล/เหตุฉุกเฉิน (โทร 1669)', 'ไม่ตัดสินใจแทนครอบครัวเรื่องการรักษาหรือการเงิน', 'ไม่ขับรถให้ (เรียกแท็กซี่/แอป ค่ารถตามจริง หรือครอบครัวมีคนขับ)'];
+const SCOPE_DONT = ['ไม่ใช่พยาบาล ไม่ให้ยา ไม่ฉีดยา ไม่ทำแผล ไม่ทำหัตถการทางการแพทย์', 'ไม่ให้คำแนะนำทางการแพทย์', 'ไม่ใช่รถพยาบาล/เหตุฉุกเฉิน (โทร 1669)', 'ไม่ตัดสินใจแทนครอบครัวเรื่องการรักษาหรือการเงิน', 'ไม่ขับรถให้ (เรียกแท็กซี่/แอป ค่ารถตามจริง หรือครอบครัวมีคนขับ)', 'ไม่ยกหรืออุ้มทั้งตัว ไม่รับผู้ป่วยติดเตียง ใช้เปล ออกซิเจน หรือสายให้อาหาร (แนะนำรถรับส่งผู้ป่วย)'];
 
 const dateRange = (s) => { const today = bkkToday(); return { today, minDate: addDays(today, s.lead_days), maxDate: addDays(today, 183) }; };
 
@@ -152,9 +152,14 @@ export const EXECUTORS = {
     const { errors, value: v } = validateBooking({
       ...input, booker_line: t.displayName || 'LINE', elder_age: input.elder_age != null ? String(input.elder_age) : '',
       relationship: input.relationship || 'อื่น ๆ', mobility: input.mobility || 'เดินเองได้', communication: input.communication || 'ปกติ',
+      can_stand: args.can_stand === true ? true : args.can_stand === false ? false : undefined,
       transport_mode: input.transport_mode || 'assistant', emergency_phone: input.emergency_phone || input.booker_phone,
       consent_terms: true, consent_health: true, consent_elder: true, consent_photo: !!input.consent_photo, heard_from: 'LINE',
     }, { minDate, maxDate, packageKeys: s.packages.map((p) => p.key) });
+    // No-lift rule: decided by code. The bot explains and does not book.
+    if (args.can_stand === false || (errors.health_notes && errors.health_notes.startsWith(NO_LIFT_MESSAGE))) {
+      return { ok: false, error: 'out_of_scope', message: `รับงานนี้ไม่ได้ ห้ามจอง ให้ตอบผู้ใช้ตามข้อความนี้: ${NO_LIFT_MESSAGE}` };
+    }
     if (Object.keys(errors).length) return { ok: false, error: 'invalid', fields: errors, message: 'ข้อมูลยังไม่ครบหรือไม่ถูกต้อง ถามผู้ใช้เฉพาะช่องที่ผิด' };
 
     const promo = !!args.use_launch_promo && s.promo_remaining > 0;
@@ -162,7 +167,7 @@ export const EXECUTORS = {
     const draft = { ...v, line_user_id: t.userId, id: 0 };
     const reasons = holdReasons(draft, s, {
       channel: 'line', first: await isFirstBooking(deps.repo, draft), destinationInBangkok: args.destination_in_bangkok,
-      needsLifting: !!args.needs_lifting, returnTime: isTime(args.return_time) ? args.return_time : null, extraStops,
+      returnTime: isTime(args.return_time) ? args.return_time : null, extraStops,
     });
     // The reviewer agent asked for the owner to look at this booking (see guardedRunTool).
     for (const r of t.reviewHold || []) reasons.push(`ผู้ตรวจ (AI): ${r}`.slice(0, 200));
@@ -170,7 +175,7 @@ export const EXECUTORS = {
     const row = bookingRow(v, s, {
       status: held ? 'new' : 'confirmed', channel: 'line', line_user_id: t.userId,
       ...(extraStops ? { errands: [v.errands, `จุดแวะเพิ่ม: ${extraStopsText}`].filter(Boolean).join('\n').slice(0, 500) } : {}),
-      needs_lifting: args.needs_lifting ? 1 : 0, return_time: isTime(args.return_time) ? args.return_time : '',
+      can_stand: 1, return_time: isTime(args.return_time) ? args.return_time : '',
       // LINE consent (text + version shown in chat) plus the terms/privacy version it refers to.
       consent_version: t.state.consent.version, consent_terms_version: CONSENT_VERSION, consent_at: t.state.consent.at, consent_text: t.state.consent.text,
       discount_pct: promo ? s.promo_percent : 0, promo_applied: promo ? 1 : 0,

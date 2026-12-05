@@ -22,7 +22,7 @@ const bookingArgs = (over = {}) => ({
   booker_name: 'สมชาย ใจดี', booker_phone: '081-234-5678', relationship: 'ลูก', elder_name: 'แม่สมศรี', elder_age: 78,
   mobility: 'ไม้เท้า', communication: 'ปกติ', health_notes: 'ความดันสูง', emergency_phone: '0899999999',
   date: D, start_time: '09:00', pickup_address: '12 ซอยสุขุมวิท 50', district: 'คลองเตย', purpose: 'พบแพทย์/ตรวจสุขภาพ',
-  destination: 'รพ.กล้วยน้ำไท', destination_in_bangkok: true, fasting: 'no', package_key: 'half', ...over,
+  destination: 'รพ.กล้วยน้ำไท', destination_in_bangkok: true, can_stand: true, fasting: 'no', package_key: 'half', ...over,
 });
 const lastToolResult = (call) => call.messages.at(-1).content.find((c) => c.toolResult).toolResult.content[0].json;
 

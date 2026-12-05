@@ -151,7 +151,7 @@ function collect() {
   const fd = new FormData(form);
   const o = {};
   for (const [k, v] of fd.entries()) o[k] = typeof v === 'string' ? v : '';
-  for (const k of ['consent_terms', 'consent_health', 'consent_elder', 'consent_photo']) o[k] = form.elements[k].checked;
+  for (const k of ['can_stand', 'consent_terms', 'consent_health', 'consent_elder', 'consent_photo']) o[k] = form.elements[k].checked;
   return o;
 }
 

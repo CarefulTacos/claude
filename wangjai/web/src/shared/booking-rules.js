@@ -1,6 +1,18 @@
 // Booking form options and validation, shared by book.html and POST /api/bookings.
 
-export const CONSENT_VERSION = 'terms-privacy-draft-2026-11-25';
+export const CONSENT_VERSION = 'terms-privacy-draft-2026-12-05';
+
+// No whole-body lifting (owner's rule): assistants are companions, not nurses. We only take elders who can
+// stand or bear weight on their legs with one person steadying them. Bed-bound, carried, stretcher, oxygen or
+// tube-feeding trips are refused and pointed to a patient transport service. Code decides, never the model.
+export const NO_LIFT_MESSAGE = 'ขออภัยค่ะ บริการของเรารับเฉพาะผู้สูงอายุที่ลุกยืนหรือลงน้ำหนักขาได้เอง (ผู้ช่วยแค่ประคองให้มั่นคง) ผู้ช่วยของเราไม่ใช่พยาบาลและไม่ยกหรืออุ้มทั้งตัว เพื่อความปลอดภัยของคุณพ่อคุณแม่ แนะนำบริการรถรับส่งผู้ป่วย (รถพยาบาลแบบไม่ฉุกเฉิน) ของโรงพยาบาลหรือเอกชน ซึ่งมีเปลและเจ้าหน้าที่ยกย้ายโดยตรงค่ะ';
+const NO_LIFT_WORDS = ['ติดเตียง', 'นอนติดเตียง', 'ต้องยก', 'ต้องอุ้ม', 'ยกทั้งตัว', 'อุ้มขึ้น', 'ลุกเองไม่ได้', 'ยืนเองไม่ได้', 'ยืนไม่ได้', 'ลงน้ำหนักไม่ได้',
+  'ใช้เปล', 'นอนเปล', 'รถพยาบาล', 'ออกซิเจน', 'oxygen', 'สายให้อาหาร', 'ให้อาหารทางสาย', 'ใส่สายอาหาร'];
+/** Words in free text that put a trip outside our scope ("ไม่ต้องยก" / "ไม่ติดเตียง" do not count). */
+export function outOfScopeWords(...texts) {
+  const t = texts.map((x) => String(x || '')).join(' ').toLowerCase();
+  return NO_LIFT_WORDS.filter((w) => { let i = t.indexOf(w); while (i >= 0) { if (!/ไม่\s?$/.test(t.slice(Math.max(0, i - 4), i))) return true; i = t.indexOf(w, i + 1); } return false; });
+}
 
 export const DISTRICTS = [
   'พระนคร', 'ดุสิต', 'หนองจอก', 'บางรัก', 'บางเขน', 'บางกะปิ', 'ปทุมวัน', 'ป้อมปราบศัตรูพ่าย', 'พระโขนง', 'มีนบุรี',
@@ -138,6 +150,12 @@ export function validateBooking(input, ctx) {
   if (!v.consent_health) e.consent_health = 'กรุณายินยอมให้ใช้ข้อมูลสุขภาพ';
   if (!v.consent_elder) e.consent_elder = 'กรุณายืนยันว่าผู้สูงอายุตกลงแล้ว';
   oneOf('heard_from', HEARD_FROM, 'ช่องทาง', false);
+
+  // Scope: must stand / bear weight with one person steadying; nothing in the notes that means lifting.
+  v.can_stand = yes('can_stand');
+  if (!v.can_stand) e.can_stand = input.can_stand === false || input.can_stand === 'no' ? NO_LIFT_MESSAGE : 'กรุณายืนยันว่าผู้สูงอายุลุกยืนหรือลงน้ำหนักขาได้เอง';
+  const hits = outOfScopeWords(v.health_notes, v.communication_other, v.errands, v.purpose_other, v.stops);
+  if (hits.length) e.health_notes = `${NO_LIFT_MESSAGE} (พบคำว่า: ${hits.join(', ')})`;
 
   return { errors: e, value: v };
 }

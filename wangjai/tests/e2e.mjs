@@ -55,7 +55,7 @@ function bookingBody(over = {}) {
     health_notes: 'ความดันสูง แพ้ยาเพนิซิลลิน', emergency_phone: '0899999999', date: '', pickup_address: '12 ซอยสุขุมวิท 50',
     district: 'คลองเตย', maps_link: '', purpose: 'พบแพทย์/ตรวจสุขภาพ', destination: 'รพ.กล้วยน้ำไท', stops: '', start_time: '08:30',
     fasting: 'no', errands: '', package_key: 'half', transport_mode: 'assistant',
-    consent_terms: true, consent_health: true, consent_elder: true, ...over,
+    can_stand: true, consent_terms: true, consent_health: true, consent_elder: true, ...over,
   };
 }
 async function noOverflow(page, label) {
@@ -144,7 +144,7 @@ try {
   await page.check('input[name=fasting][value="yes"]');
   await page.check('input[name=package_key][value="half"]');
   await page.check('input[name=transport_mode][value="assistant"]');
-  await page.check('[name=consent_terms]'); await page.check('[name=consent_health]'); await page.check('[name=consent_elder]');
+  await page.check('[name=can_stand]'); await page.check('[name=consent_terms]'); await page.check('[name=consent_health]'); await page.check('[name=consent_elder]');
   await page.click('#submit');
   check('client blocks submit without date', (await page.textContent('#err-date')).length > 0);
   await page.click(`#cal button[data-date="${D1}"]`);

@@ -19,7 +19,7 @@ const args = (over = {}) => ({
   booker_name: 'สมชาย ใจดี', booker_phone: '0812345678', relationship: 'ลูก', elder_name: 'แม่สมศรี', elder_age: 78,
   mobility: 'ไม้เท้า', communication: 'ปกติ', health_notes: 'ความดันสูง', emergency_phone: '0899999999',
   date: D, start_time: '09:00', pickup_address: '12 ซอยสุขุมวิท 50', district: 'คลองเตย', purpose: 'พบแพทย์/ตรวจสุขภาพ',
-  destination: 'รพ.กล้วยน้ำไท', destination_in_bangkok: true, fasting: 'no', package_key: 'half', ...over,
+  destination: 'รพ.กล้วยน้ำไท', destination_in_bangkok: true, can_stand: true, fasting: 'no', package_key: 'half', ...over,
 });
 const toolResult = (deps, i) => deps.bedrock.calls[i].messages.at(-1).content.find((c) => c.toolResult).toolResult.content[0].json;
 
@@ -36,10 +36,8 @@ async function bookAsRepeat(over) {
 }
 
 const TRIGGERS = [
-  ['risk keyword (oxygen)', { health_notes: 'ใช้ออกซิเจนตลอดเวลา' }, /ออกซิเจน/],
-  ['risk keyword (bed-bound)', { health_notes: 'ติดเตียง' }, /ติดเตียง/],
+  ['risk keyword (after surgery)', { health_notes: 'เพิ่งผ่าตัดเข่าเดือนที่แล้ว' }, /ผ่าตัด/],
   ['risk keyword (dementia, gets lost)', { communication: 'อื่น ๆ', communication_other: 'อัลไซเมอร์ เคยหลงทาง' }, /อัลไซเมอร์/],
-  ['wheelchair needing transfer', { mobility: 'วีลแชร์ของตัวเอง', needs_lifting: true }, /ยกย้ายตัว/],
   ['purpose "อื่น ๆ"', { purpose: 'อื่น ๆ (ระบุ)', purpose_other: 'ไปดูคอนโด' }, /นอกเมนู/],
   ['destination outside Bangkok (agent asked)', { destination_in_bangkok: false, destination: 'บ้านญาติ' }, /นอกกรุงเทพฯ/],
   ['destination keyword outside Bangkok', { destination: 'รพ.พระนั่งเกล้า นนทบุรี' }, /นอกกรุงเทพฯ/],
@@ -244,3 +242,14 @@ for (const [name, make] of [['memory', () => memoryRepo()], ['dynamodb', () => d
     assert.deepEqual((await repo.listApprovals({ status: 'pending' })).map((x) => x.id), [c.id]);
   });
 }
+
+test('no-lift rule in LINE: cannot stand or bed-bound → not booked, not sent to the owner, polite referral', async () => {
+  const { NO_LIFT_MESSAGE } = await import('../../web/src/shared/booking-rules.js');
+  for (const over of [{ can_stand: false }, { health_notes: 'ติดเตียง ต้องยกขึ้นรถ' }]) {
+    const { deps, res, b } = await bookAsRepeat(over);
+    assert.equal(res.error, 'out_of_scope');
+    assert.ok(res.message.includes(NO_LIFT_MESSAGE));
+    assert.equal(b, undefined, 'no booking');
+    assert.equal((await deps.repo.listApprovals({})).length, 0, 'no approval card');
+  }
+});

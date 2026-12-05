@@ -7,7 +7,7 @@ const good = {
   elder_name: 'คุณแม่สมศรี', elder_age: '78', elder_phone: '', mobility: 'ไม้เท้า', communication: 'ปกติ',
   health_notes: 'ความดันสูง', emergency_phone: '0899999999', date: '2026-12-10', pickup_address: '1 ถนนสุขุมวิท',
   district: 'วัฒนา', maps_link: '', purpose: 'พบแพทย์/ตรวจสุขภาพ', destination: 'รพ.จุฬา', stops: 'ร้านขายยา\nไปรษณีย์', start_time: '08:30', fasting: 'yes',
-  errands: '', package_key: 'half', transport_mode: 'assistant', consent_terms: true, consent_health: true, consent_elder: true,
+  errands: '', package_key: 'half', transport_mode: 'assistant', can_stand: true, consent_terms: true, consent_health: true, consent_elder: true,
 };
 const ctx = { minDate: '2026-11-27', maxDate: '2027-05-25', packageKeys: ['hourly3', 'half', 'full'] };
 
@@ -44,4 +44,15 @@ test('purpose rules: 12 purposes, other needs detail, fasting only for medical, 
   r = validateBooking({ ...good, destination: '', start_time: '25:00', purpose: 'x' }, ctx);
   assert.deepEqual(Object.keys(r.errors).sort(), ['destination', 'purpose', 'start_time']);
   assert.equal(validateBooking({ ...good, second_person: true }, ctx).value.second_person, true);
+});
+
+test('no-lift rule: must stand/bear weight; lifting words refused, negations allowed', async () => {
+  const { NO_LIFT_MESSAGE, outOfScopeWords } = await import('../../web/src/shared/booking-rules.js');
+  assert.equal(validateBooking({ ...good, can_stand: false }, ctx).errors.can_stand, NO_LIFT_MESSAGE);
+  assert.ok(validateBooking({ ...good, can_stand: undefined }, ctx).errors.can_stand.includes('กรุณายืนยัน'));
+  for (const t of ['ติดเตียง', 'ต้องอุ้มขึ้นรถ', 'ใช้ออกซิเจนตลอด', 'ให้อาหารทางสาย', 'ยืนไม่ได้เลย']) {
+    assert.ok(validateBooking({ ...good, health_notes: t }, ctx).errors.health_notes.startsWith(NO_LIFT_MESSAGE), t);
+  }
+  assert.deepEqual(outOfScopeWords('ไม่ติดเตียง ไม่ต้องยก เดินช้า'), []);
+  assert.deepEqual(validateBooking({ ...good, health_notes: 'ไม่ต้องยก ลุกเองได้' }, ctx).errors, {});
 });

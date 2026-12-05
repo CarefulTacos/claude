@@ -50,7 +50,7 @@ export function bookingRow(v, s, extra = {}) {
     status: 'new',
     booker_name: v.booker_name, booker_phone: v.booker_phone, booker_line: v.booker_line, relationship: v.relationship,
     elder_name: v.elder_name, elder_age: v.elder_age, elder_phone: v.elder_phone || null, mobility: v.mobility,
-    communication: v.communication, communication_other: v.communication_other, health_notes: v.health_notes,
+    communication: v.communication, communication_other: v.communication_other, health_notes: v.health_notes, can_stand: v.can_stand ? 1 : 0,
     emergency_phone: v.emergency_phone, date: v.date, pickup_time: '', pickup_address: v.pickup_address, district: v.district,
     maps_link: v.maps_link, purpose: v.purpose, purpose_other: v.purpose_other, destination: v.destination, stops: v.stops,
     start_time: v.start_time, fasting: v.fasting, second_person: v.second_person ? 1 : 0, evening: isEveningStart(v.start_time) ? 1 : 0,

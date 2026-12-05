@@ -39,8 +39,9 @@ export async function isFirstBooking(repo, b) {
 }
 
 /**
- * Reasons a booking must wait for the owner (empty = fully automatic).
- * opts: { first, channel, destinationInBangkok (true/false/undefined), needsLifting, returnTime, extraStops }
+ * Reasons a booking must wait for the owner (empty = fully automatic). Trips that need lifting never get
+ * here: validateBooking refuses them (no-lift rule).
+ * opts: { first, channel, destinationInBangkok (true/false/undefined), returnTime, extraStops }
  */
 export function holdReasons(b, settings, opts = {}) {
   const r = [];
@@ -49,7 +50,6 @@ export function holdReasons(b, settings, opts = {}) {
   const text = [b.health_notes, b.communication_other, b.errands, b.purpose_other, b.stops].join(' ').toLowerCase();
   const hits = (settings.risk_keywords || []).filter((k) => k && text.includes(String(k).toLowerCase()));
   if (hits.length) r.push(`สุขภาพ/การเคลื่อนไหวต้องดูแลพิเศษ: ${[...new Set(hits)].join(', ')}`);
-  if (/วีลแชร์/.test(b.mobility || '') && opts.needsLifting) r.push('นั่งวีลแชร์และต้องช่วยยกย้ายตัว');
   if (b.purpose === OTHER_PURPOSE) r.push('ธุระนอกเมนู (อื่น ๆ)');
   if (!DISTRICTS.includes(b.district)) r.push('ที่รับอยู่นอกเขตกรุงเทพฯ');
   const dest = String(b.destination || '');
