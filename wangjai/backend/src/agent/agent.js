@@ -4,7 +4,11 @@ import { notifyOwner } from '../lib/line.js';
 import { requestUpfrontPayment } from '../lib/ops.js';
 import { MAX_TURNS } from '../repo/contract.js';
 import { isComplaint, openComplaint, TEXT } from '../lib/approvals.js';
-import { TOOL_SPECS, runTool } from './tools.js';
+import { createHash, randomUUID } from 'node:crypto';
+import { TOOL_SPECS, guardedRunTool } from './tools.js';
+import { reviewReply } from './review.js';
+import { maskPii } from './team.js';
+import { bkkToday } from '../../../web/src/shared/booking-rules.js';
 import { systemPrompt } from './prompt.js';
 import {
   isEmergency, EMERGENCY_REPLY, isMedicalAdviceRequest, MEDICAL_REFUSAL, looksLikeMedicalAdvice,
@@ -14,6 +18,37 @@ import {
 const MAX_STEPS = 8;
 export const DEFAULT_MODEL = 'REPLACE_WITH_BEDROCK_INFERENCE_PROFILE_ID';
 const FALLBACK = 'ขออภัยค่ะ ระบบตอบอัตโนมัติขัดข้องชั่วคราว เราแจ้งเจ้าของให้ติดต่อกลับแล้วค่ะ (ถ้าฉุกเฉินโทร 1669)';
+export const REVIEW_HOLD_REPLY = 'ขออภัยค่ะ เรื่องนี้ขอให้เจ้าหน้าที่ตรวจสอบรายละเอียดก่อน เจ้าของจะติดต่อกลับโดยเร็วนะคะ (ถ้าฉุกเฉินโทร 1669)';
+/** Short, stable reference for a LINE user in logs sent to the auditor (not the userId itself). */
+export const userRef = (userId) => 'C' + createHash('sha256').update(String(userId)).digest('hex').slice(0, 8);
+
+/**
+ * The concierge "brain": runs the model + tools for one customer message and returns the reply text.
+ * directBrain runs Bedrock Converse inside this Lambda. The AgentCore brain (agentcore/brain.js) runs
+ * the same conversation on AgentCore Runtime with the tools behind AgentCore Gateway.
+ */
+export const directBrain = {
+  name: 'direct',
+  async run({ deps, t, base, messages }) {
+    for (let step = 0; step < MAX_STEPS; step++) {
+      const res = await deps.bedrock.converse({ ...base, messages });
+      const out = res.output && res.output.message ? res.output.message : { role: 'assistant', content: [] };
+      messages.push(out);
+      if (res.stopReason === 'tool_use') {
+        const results = [];
+        for (const block of out.content) {
+          if (!block.toolUse) continue;
+          const r = await guardedRunTool(block.toolUse.name, block.toolUse.input, t);
+          results.push({ toolResult: { toolUseId: block.toolUse.toolUseId, content: [{ json: r }], ...(r && r.ok === false ? { status: 'error' } : {}) } });
+        }
+        messages.push({ role: 'user', content: results });
+        continue;
+      }
+      return { reply: out.content.filter((c) => c.text).map((c) => c.text).join('\n').trim(), guardrail: res.stopReason === 'guardrail_intervened' };
+    }
+    return { reply: '' };
+  },
+};
 
 async function remember(deps, userId, conv, userText, replyText) {
   conv.turns.push({ role: 'user', text: String(userText).slice(0, 2000) }, { role: 'assistant', text: String(replyText).slice(0, 2000) });
@@ -70,7 +105,11 @@ export async function handleText(deps, { userId, text, displayName = '' }) {
     userContent += '\n[ระบบ: ผู้ใช้ให้ความยินยอมครบแล้ว ถามข้อมูลสุขภาพได้]';
   }
 
-  const t = { deps, settings, userId, displayName, userText: text, state: conv.state, effects: { messages: [], paymentIds: [], bookingsCreated: [], consentText: null, holdText: null, complaint: null } };
+  const transcript = [...conv.turns.slice(-10), { role: 'user', text: userContent }];
+  const t = {
+    deps, settings, userId, displayName, userText: text, state: conv.state, transcript, turnId: randomUUID(),
+    effects: { messages: [], paymentIds: [], bookingsCreated: [], consentText: null, holdText: null, complaint: null, toolLog: [], reviews: [] },
+  };
   const messages = conv.turns.map((x) => ({ role: x.role, content: [{ text: x.text }] }));
   messages.push({ role: 'user', content: [{ text: userContent }] });
   const guardrailId = deps.env.BEDROCK_GUARDRAIL_ID;
@@ -81,35 +120,41 @@ export async function handleText(deps, { userId, text, displayName = '' }) {
     inferenceConfig: { maxTokens: 1000, temperature: 0.2 },
     ...(guardrailId ? { guardrailConfig: { guardrailIdentifier: guardrailId, guardrailVersion: deps.env.BEDROCK_GUARDRAIL_VERSION || 'DRAFT', trace: 'disabled' } } : {}),
   };
+  const brain = deps.brain || directBrain;
 
   let reply = '';
   let path = 'model';
+  let review = null;
   try {
-    for (let step = 0; step < MAX_STEPS; step++) {
-      const res = await deps.bedrock.converse({ ...base, messages });
-      const out = res.output && res.output.message ? res.output.message : { role: 'assistant', content: [] };
-      messages.push(out);
-      if (res.stopReason === 'tool_use') {
-        const results = [];
-        for (const block of out.content) {
-          if (!block.toolUse) continue;
-          const r = await runTool(block.toolUse.name, block.toolUse.input, t);
-          results.push({ toolResult: { toolUseId: block.toolUse.toolUseId, content: [{ json: r }], ...(r && r.ok === false ? { status: 'error' } : {}) } });
-        }
-        messages.push({ role: 'user', content: results });
-        continue;
-      }
-      reply = out.content.filter((c) => c.text).map((c) => c.text).join('\n').trim();
-      if (res.stopReason === 'guardrail_intervened') path = 'guardrail';
-      break;
-    }
+    let r = await brain.run({ deps, t, base, messages });
+    reply = r.reply;
+    if (r.guardrail) path = 'guardrail';
     if (!reply) reply = 'ขออภัยค่ะ ช่วยพิมพ์อีกครั้งได้ไหมคะ';
+    // Reviewer checks the reply against what the tools returned. One rewrite is allowed.
+    if (!t.effects.complaint) {
+      review = await reviewReply(t, reply);
+      if (review.verdict === 'revise') {
+        messages.push({ role: 'assistant', content: [{ text: reply }] });
+        messages.push({ role: 'user', content: [{ text: `[ระบบ: ผู้ตรวจขอให้แก้คำตอบก่อนส่ง เพราะ ${review.reasons.join(' / ') || 'มีจุดไม่ตรงกับข้อมูลจากระบบ'} ตอบลูกค้าใหม่ทั้งข้อความ ใช้เฉพาะข้อมูลจากเครื่องมือ]` }] });
+        r = await brain.run({ deps, t, base, messages });
+        reply = r.reply || reply;
+        review = await reviewReply(t, reply);
+        if (review.verdict === 'revise') review = { ...review, verdict: 'block' };
+      }
+      if (review.verdict === 'block') {
+        await notifyOwner(deps, settings, `🛑 ผู้ตรวจ (AI) ไม่ให้ส่งคำตอบนี้ ลูกค้าได้ข้อความรอเจ้าหน้าที่แทน\nเหตุผล: ${review.reasons.join(' / ').slice(0, 300)}\nลูกค้าพิมพ์: ${String(text).slice(0, 200)}\nคำตอบที่ถูกหยุด: ${reply.slice(0, 300)}\nuserId: ${userId}`);
+        conv.state.handoff_at = new Date().toISOString();
+        reply = REVIEW_HOLD_REPLY;
+        path = 'reply_blocked';
+      } else if (review.verdict === 'pass' && !review.skipped && path === 'model') path = 'model_reviewed';
+    }
   } catch (err) {
     console.error('agent error', err);
     await notifyOwner(deps, settings, `⚠️ บอท LINE ตอบไม่ได้ (${err.name || 'error'}) ลูกค้าพิมพ์: ${String(text).slice(0, 200)}\nuserId: ${userId}`);
     reply = FALLBACK;
     path = 'error';
   }
+  await chatLog(deps, { userId, text, reply, path, t, review });
 
   // flag_complaint from the model: same fixed path as the keyword rule.
   if (t.effects.complaint) {
@@ -120,6 +165,12 @@ export async function handleText(deps, { userId, text, displayName = '' }) {
 
   // (2b) Output check: anything that reads like medical advice is replaced.
   if (looksLikeMedicalAdvice(reply)) { reply = MEDICAL_REFUSAL; path = 'medical_output_blocked'; }
+
+  // When the reviewer stopped the reply, only the holding message goes out; the owner follows up.
+  if (path === 'reply_blocked') {
+    await remember(deps, userId, conv, text, reply);
+    return { messages: [reply], path, effects: t.effects };
+  }
 
   // A booking created this turn always gets its payment QR, even if the model forgot to ask.
   for (const id of t.effects.bookingsCreated) {
@@ -136,6 +187,21 @@ export async function handleText(deps, { userId, text, displayName = '' }) {
   out.push(...t.effects.messages);
   await remember(deps, userId, conv, text, out[0]);
   return { messages: out.slice(0, 5), path, effects: t.effects };
+}
+
+/** One line per LINE reply for the nightly auditor (PII masked, kept 35 days). Never blocks the reply. */
+async function chatLog(deps, { userId, text, reply, path, t, review }) {
+  if (!deps.repo.addChatLog) return;
+  try {
+    const now = deps.now ? deps.now() : Date.now();
+    await deps.repo.addChatLog({
+      date: bkkToday(now), at: new Date(now).toISOString(), ref: userRef(userId), path,
+      user_text: maskPii(text).slice(0, 600), reply: maskPii(reply).slice(0, 900),
+      tools: (t.effects.toolLog || []).map((x) => x.name), reviews: t.effects.reviews || [],
+      reply_review: review && !review.skipped ? { verdict: review.verdict, reasons: review.reasons } : null,
+      brain: (deps.brain || directBrain).name,
+    });
+  } catch (err) { console.warn('chat log failed', err.message); }
 }
 
 export function greeting(brand) {

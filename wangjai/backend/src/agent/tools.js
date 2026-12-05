@@ -14,6 +14,7 @@ import {
 } from '../../../web/src/shared/booking-rules.js';
 import { isAffirmative, consentText } from './policy.js';
 import { holdReasons, isFirstBooking, requestApproval, TEXT } from '../lib/approvals.js';
+import { needsReview, reviewAction, toolLogEntry } from './review.js';
 
 const str = { type: 'string' };
 const bool = { type: 'boolean' };
@@ -163,6 +164,8 @@ export const EXECUTORS = {
       channel: 'line', first: await isFirstBooking(deps.repo, draft), destinationInBangkok: args.destination_in_bangkok,
       needsLifting: !!args.needs_lifting, returnTime: isTime(args.return_time) ? args.return_time : null, extraStops,
     });
+    // The reviewer agent asked for the owner to look at this booking (see guardedRunTool).
+    for (const r of t.reviewHold || []) reasons.push(`ผู้ตรวจ (AI): ${r}`.slice(0, 200));
     const held = reasons.length > 0;
     const row = bookingRow(v, s, {
       status: held ? 'new' : 'confirmed', channel: 'line', line_user_id: t.userId,
@@ -293,6 +296,40 @@ export const EXECUTORS = {
     return { ok: true, owner_notified: ok, message: 'แจ้งเจ้าของแล้ว จะติดต่อกลับโดยเร็ว (ระหว่างนี้บอทยังตอบเรื่องอื่นได้)' };
   },
 };
+
+/**
+ * runTool behind the reviewer agent. Every tool that changes a booking or money is checked first:
+ *   pass    → runs
+ *   confirm → does not run; the concierge must ask the customer the reviewer's question
+ *   hold    → create_booking is created as "waiting for owner approval"; anything else is handed to the owner
+ * Every call is logged in t.effects.toolLog so the reply reviewer can compare the reply with the facts.
+ */
+export async function guardedRunTool(name, args, t) {
+  const a = args && typeof args === 'object' ? args : {};
+  t.effects.toolLog ||= [];
+  t.effects.reviews ||= [];
+  let result;
+  if (needsReview(name, a)) {
+    const v = await reviewAction(t, name, a);
+    if (!v.skipped) t.effects.reviews.push({ tool: name, verdict: v.verdict, reasons: v.reasons });
+    if (v.verdict === 'confirm') {
+      result = { ok: false, error: 'reviewer_needs_confirmation', message: 'ผู้ตรวจขอให้ยืนยันข้อมูลกับลูกค้าก่อน ยังไม่ได้ทำรายการ', ask_customer: v.question || 'ช่วยยืนยันรายละเอียดอีกครั้ง', reasons: v.reasons };
+    } else if (v.verdict === 'hold' && name !== 'create_booking') {
+      t.state.handoff_at = nowIso();
+      await notifyOwner(t.deps, t.settings, `🛑 ผู้ตรวจ (AI) หยุดรายการ ${name} ไว้ให้คุณตรวจ\nเหตุผล: ${(v.reasons || []).join(' / ').slice(0, 400)}\nข้อมูล: ${JSON.stringify(a).slice(0, 300)}\nข้อความล่าสุด: ${String(t.userText || '').slice(0, 200)}\nuserId: ${t.userId}`);
+      await audit(t.deps.repo, 'line-bot', null, 'handoff', `ผู้ตรวจหยุด ${name}: ${(v.reasons || []).join(' / ')}`.slice(0, 300));
+      result = { ok: false, error: 'held_for_owner', message: 'เรื่องนี้ส่งให้เจ้าของตรวจสอบก่อน เจ้าของจะติดต่อกลับ ยังไม่ได้ทำรายการ' };
+    } else {
+      t.reviewHold = v.verdict === 'hold' ? (v.reasons.length ? v.reasons : ['ขอให้เจ้าของตรวจ']) : null;
+      result = await runTool(name, a, t);
+      t.reviewHold = null;
+    }
+  } else {
+    result = await runTool(name, a, t);
+  }
+  t.effects.toolLog.push(toolLogEntry(name, a, result));
+  return result;
+}
 
 export async function runTool(name, args, t) {
   const fn = EXECUTORS[name];

@@ -14,6 +14,10 @@ export const BACKEND_DEFAULTS = Object.freeze({
   // Words that mean a complaint: the bot stops, tells the customer the owner will call, and stays silent.
   complaint_keywords: ['ร้องเรียน', 'ไม่พอใจ', 'แย่', 'ผิดหวัง', 'โกง', 'ขอคืนเงิน', 'ฟ้อง', 'จะรีวิว', 'รีวิวแย่', 'รีวิวไม่ดี', 'ประจาน', 'สคบ'],
   complaint_silence_hours: 12,          // bot stays silent for that LINE user while the owner handles the complaint
+  // Agent team (see backend/src/agent/team.js). Each can be switched off by the owner.
+  agents_reviewer_enabled: true,        // reviewer checks write actions and replies (fail closed)
+  agents_owner_brief_enabled: true,     // risk note under each approval card
+  agents_audit_enabled: true,           // nightly review of yesterday's chats → 07:00 digest
 });
 
 /** Owner LINE userIds (list setting, plus the single-id setting from the first AWS version). */
@@ -82,7 +86,9 @@ export function validateSettings(input, current) {
   if (input.payment_provider !== undefined) {
     if (!PAYMENT_PROVIDERS.includes(input.payment_provider)) e.payment_provider = 'เลือก static_promptpay หรือ opn'; else v.payment_provider = input.payment_provider;
   }
-  if (input.bot_enabled !== undefined) v.bot_enabled = input.bot_enabled === true || input.bot_enabled === 'on' || input.bot_enabled === 'true' || input.bot_enabled === 1;
+  const flag = (x) => x === true || x === 'on' || x === 'true' || x === 1;
+  if (input.bot_enabled !== undefined) v.bot_enabled = flag(input.bot_enabled);
+  for (const k of ['agents_reviewer_enabled', 'agents_owner_brief_enabled', 'agents_audit_enabled']) if (input[k] !== undefined) v[k] = flag(input[k]);
   if (input.outer_districts !== undefined) {
     const list = Array.isArray(input.outer_districts) ? input.outer_districts : String(input.outer_districts).split(/[,\n]/);
     v.outer_districts = list.map((s) => String(s).trim()).filter(Boolean).slice(0, 50);

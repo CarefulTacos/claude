@@ -4,6 +4,12 @@ import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { SecretsManagerClient, GetSecretValueCommand } from '@aws-sdk/client-secrets-manager';
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
 import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
+import { SSMClient, GetParameterCommand } from '@aws-sdk/client-ssm';
+import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { BedrockAgentCoreClient, InvokeAgentRuntimeCommand } from '@aws-sdk/client-bedrock-agentcore';
+import { directAgents } from '../agent/team.js';
+import { agentCoreBrain } from '../agentcore/brain.js';
+import { agentCoreAgents, runtimeInvoker, loadAgentCoreConfig } from '../agentcore/client.js';
 import { dynamoRepo } from '../repo/dynamo.js';
 import { awsSecrets } from '../lib/secrets.js';
 import { lineClient } from '../lib/line.js';
@@ -16,15 +22,35 @@ export function awsDeps() {
   if (cached) return cached;
   const env = process.env;
   const brand = brandFromEnv(env);
-  const doc = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
-  const secrets = awsSecrets(new SecretsManagerClient({}), GetSecretValueCommand, env);
+  // DATA_REGION: the gateway tools Lambda runs in the AgentCore region but reads the main region's data.
+  const dataRegion = env.DATA_REGION ? { region: env.DATA_REGION } : {};
+  const doc = DynamoDBDocumentClient.from(new DynamoDBClient(dataRegion), { marshallOptions: { removeUndefinedValues: true } });
+  const secrets = awsSecrets(new SecretsManagerClient(dataRegion), GetSecretValueCommand, env);
   const lambda = env.AGENT_FUNCTION_NAME ? new LambdaClient({}) : null;
-  cached = (async () => ({
-    env, brand, secrets,
+  const schedulerLambda = env.SCHEDULER_FUNCTION_ARN ? new LambdaClient(dataRegion) : null;
+  const bedrock = env.BEDROCK_MODEL_ID ? bedrockClient(new BedrockRuntimeClient({ region: env.BEDROCK_REGION || env.AWS_REGION }), ConverseCommand) : unavailableBedrock();
+  const guardrail = env.BEDROCK_GUARDRAIL_ID ? { id: env.BEDROCK_GUARDRAIL_ID, version: env.BEDROCK_GUARDRAIL_VERSION } : null;
+  cached = (async () => {
+    // Agent team: on AgentCore when the agents stack published its config, otherwise inside this Lambda.
+    const ac = env.AGENTCORE_CONFIG_PARAM
+      ? await loadAgentCoreConfig(new SSMClient({ region: env.AGENTCORE_REGION || env.AWS_REGION }), GetParameterCommand, env.AGENTCORE_CONFIG_PARAM)
+      : null;
+    const invoke = ac ? runtimeInvoker(new BedrockAgentCoreClient({ region: ac.region || env.AGENTCORE_REGION }), InvokeAgentRuntimeCommand) : null;
+    const agents = ac ? agentCoreAgents({ invoke, arns: ac })
+      : env.BEDROCK_MODEL_ID ? directAgents({ bedrock, brand, modelId: env.BEDROCK_MODEL_ID, reviewerModelId: env.BEDROCK_REVIEWER_MODEL_ID, guardrail }) : null;
+    const s3 = env.ANALYTICS_BUCKET ? new S3Client(env.ANALYTICS_REGION ? { region: env.ANALYTICS_REGION } : {}) : null;
+    return {
+    env, brand, secrets, agents,
+    ...(ac && env.AGENTCORE_CONCIERGE !== 'off' ? { brain: agentCoreBrain({ invoke, arn: ac.concierge }) } : {}),
+    /** Owner brief runs in the scheduler Lambda, asynchronously, so the approval card is never delayed. */
+    ...(schedulerLambda ? { async queueOwnerBrief(approvalId) {
+      await schedulerLambda.send(new InvokeCommand({ FunctionName: env.SCHEDULER_FUNCTION_ARN, InvocationType: 'Event', Payload: Buffer.from(JSON.stringify({ job: 'owner-brief', approvalId })) }));
+    } } : {}),
+    ...(s3 ? { analytics: { put: (key, body) => s3.send(new PutObjectCommand({ Bucket: env.ANALYTICS_BUCKET, Key: `${env.ANALYTICS_PREFIX || 'wangjai'}/${key}`, Body: body, ContentType: 'application/x-ndjson', ServerSideEncryption: 'AES256' })) } } : {}),
     repo: dynamoRepo(doc, env.TABLE_NAME, { prefix: brand.bookingPrefix }),
     line: lineClient({ getToken: async () => (await secrets.line()).CHANNEL_ACCESS_TOKEN }),
     providers: makeProviders({ secrets }),
-    bedrock: env.BEDROCK_MODEL_ID ? bedrockClient(new BedrockRuntimeClient({ region: env.BEDROCK_REGION || env.AWS_REGION }), ConverseCommand) : unavailableBedrock(),
+    bedrock,
     rateSalt: (await secrets.origin()).value || 'rl',
     siteUrl: env.SITE_URL || '',
     now: () => Date.now(),
@@ -33,6 +59,7 @@ export function awsDeps() {
       if (!lambda) throw new Error('AGENT_FUNCTION_NAME not set');
       await lambda.send(new InvokeCommand({ FunctionName: env.AGENT_FUNCTION_NAME, InvocationType: 'Event', Payload: Buffer.from(JSON.stringify({ kind: 'line-events', ...payload })) }));
     },
-  }))();
+    };
+  })();
   return cached;
 }

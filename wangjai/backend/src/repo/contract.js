@@ -22,9 +22,15 @@
 // approvals     createApproval(a) -> a (id APR-…), getApproval(id), updateApproval(id, set, expect) -> a|null,
 //               listApprovals({ status, bookingId }) -> oldest first
 // idempotency   onceOnly(key, ttlSec) -> true the first time a key is seen
+// agent turns   getTurn(turnId) -> turn|null, saveTurn(turn, { expectVersion }) -> turn (version+1) | null on conflict
+//               (one LINE message handled by the AgentCore concierge: state + effects shared with the tools Lambda, 1 day TTL)
+// chat log      addChatLog({ date, at, ref, ... }), listChatLogs(date) -> entries of that Bangkok date (35 days TTL)
+// audit reports saveAuditReport(date, report), getAuditReport(date) -> report|null
 
 export const CONVERSATION_TTL_DAYS = 30;
 export const MAX_TURNS = 20;
+export const TURN_TTL_SEC = 86400;
+export const CHATLOG_TTL_DAYS = 35;
 
 export const isActive = (b) => b && b.status !== 'cancelled';
 export const bookingCode = (id, prefix = 'WJ') => `${prefix}-` + String(id).padStart(4, '0');

@@ -8,6 +8,7 @@ export function memoryRepo({ prefix = 'WJ' } = {}) {
   const seq = { booking: 0, assistant: 0, expense: 0, payment: 0, refund: 0, audit: 0, approval: 0 };
   const bookings = new Map(), assistants = new Map(), expenses = new Map(), payments = new Map(), refunds = new Map(), approvals = new Map();
   const auditLog = [], rate = new Map(), convs = new Map(), once = new Map();
+  const turns = new Map(), chatLogs = [], auditReports = new Map();
 
   const activeOn = (date, exceptId) => [...bookings.values()].filter((b) => b.date === date && isActive(b) && b.id !== exceptId).length;
 
@@ -82,6 +83,19 @@ export function memoryRepo({ prefix = 'WJ' } = {}) {
     async saveConversation(userId, conv) {
       convs.set(userId, { ...clone(conv), expires: Date.now() + CONVERSATION_TTL_DAYS * 86400e3 });
     },
+
+    async getTurn(turnId) { return clone(turns.get(turnId) || null); },
+    async saveTurn(turn, { expectVersion = null } = {}) {
+      const cur = turns.get(turn.turnId);
+      if ((cur ? cur.version : null) !== expectVersion) return null;
+      const n = { ...clone(turn), version: (expectVersion || 0) + 1 };
+      turns.set(turn.turnId, n);
+      return clone(n);
+    },
+    async addChatLog(entry) { chatLogs.push(clone(entry)); },
+    async listChatLogs(date) { return chatLogs.filter((e) => e.date === date).map(clone); },
+    async saveAuditReport(date, report) { auditReports.set(date, clone(report)); },
+    async getAuditReport(date) { return clone(auditReports.get(date) || null); },
 
     async createPayment(p) { const id = `PAY-${String(++seq.payment).padStart(6, '0')}`; const x = { ...clone(p), id }; payments.set(id, x); return clone(x); },
     async getPayment(id) { return clone(payments.get(id) || null); },

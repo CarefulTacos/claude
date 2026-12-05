@@ -100,6 +100,10 @@ export async function requestApproval(deps, settings, { type, booking = null, re
   });
   await audit(deps.repo, 'system', a.booking_id, 'approval', `ขออนุมัติ${APPROVAL_TYPES[type]} ${a.id}: ${reasons.join(' / ')}`.slice(0, 500));
   await notifyOwner(deps, settings, [approvalFlex(a)]);
+  // The owner_brief agent adds a short risk note in the background (never delays the card or the customer).
+  if (deps.queueOwnerBrief && settings.agents_owner_brief_enabled !== false) {
+    try { await deps.queueOwnerBrief(a.id); } catch (err) { console.warn('owner brief not queued', err.message); }
+  }
   return a;
 }
 

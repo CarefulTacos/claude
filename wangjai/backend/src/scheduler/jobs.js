@@ -4,6 +4,7 @@
 //   post-visit      every 30 min  after the owner/assistant marks a job done → extra charges (+QR) and review ask
 //   digest          07:00  owner summary (the owner is informed, not asked)
 //   followups       10:00  next appointment 14 days ahead and nothing booked → offer to book
+//   owner-brief, audit (02:30), analytics-export (03:00): agent team and Amazon Quick, see agent-jobs.js
 //   approvals       every 30 min  remind the owner (07:00–21:00, every 2 h per item), tell a waiting customer once,
 //                                 auto-decline held bookings less than 24 h before pickup
 import { loadSettings } from '../lib/settings.js';
@@ -14,6 +15,7 @@ import { approvalReminders, APPROVAL_TYPES } from '../lib/approvals.js';
 import { nowIso } from '../lib/http.js';
 import { bkkToday, addDays } from '../../../web/src/shared/booking-rules.js';
 import { computeMoney } from '../../../web/src/shared/pricing.js';
+import { ownerBrief, nightlyAudit, analyticsExport, auditDigestLine } from './agent-jobs.js';
 
 async function assistantName(repo, id) {
   if (!id) return null;
@@ -100,6 +102,8 @@ export async function digest(deps, s, nowMs) {
   if (approvals.length) parts.push(`✅ รออนุมัติ ${approvals.length}: ${approvals.map((a) => `${APPROVAL_TYPES[a.type]} ${a.booking_code || a.id}`).join(', ')} (กดในการ์ด LINE หรือหลังบ้าน → รออนุมัติ)`);
   if (refunds.length) parts.push(`💸 อนุมัติแล้ว รอโอนคืน ${refunds.length}: ${refunds.map((r) => `${r.code} ${baht(r.amount)}`).join(', ')}`);
   if (handoffs.length) parts.push(`🙋 ลูกค้าขอคุยกับเจ้าของ 24 ชม.ที่ผ่านมา ${handoffs.length} ครั้ง`);
+  const auditLine = await auditDigestLine(deps, nowMs).catch(() => null);
+  if (auditLine) parts.push(auditLine);
   const month = today.slice(0, 7);
   const revenue = all.filter((b) => b.date.startsWith(month) && ['paid', 'done'].includes(b.status)).reduce((sum, b) => sum + computeMoney(b).customer_total - computeMoney(b).transport, 0);
   parts.push(`ยอดเดือนนี้ (ชำระแล้ว/เสร็จ) ประมาณ ${baht(revenue)} บาท`);
@@ -123,11 +127,14 @@ export async function followups(deps, s, nowMs) {
   return { sent };
 }
 
-export const JOBS = { reminders, 'payment-expiry': paymentExpiry, 'post-visit': postVisit, digest, followups, approvals: approvalReminders };
+export const JOBS = {
+  reminders, 'payment-expiry': paymentExpiry, 'post-visit': postVisit, digest, followups, approvals: approvalReminders,
+  'owner-brief': ownerBrief, audit: nightlyAudit, 'analytics-export': analyticsExport,
+};
 
-export async function runJob(deps, name, nowMs = Date.now()) {
+export async function runJob(deps, name, nowMs = Date.now(), input = {}) {
   const fn = JOBS[name];
   if (!fn) throw new Error('unknown job ' + name);
   const s = await loadSettings(deps.repo, deps.brand);
-  return fn(deps, s, nowMs);
+  return fn(deps, s, nowMs, input);
 }

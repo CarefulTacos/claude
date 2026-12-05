@@ -13,13 +13,16 @@
 //   approval     PK=APPROVAL#<id>         SK=META     GSI1=APPROVAL / <created>#<id>   (rev = optimistic version)
 //   rate limit   PK=RL#<bucket>#<hash>    SK=W#<window>               count, ttl
 //   LINE chat    PK=CONV#<uid>            SK=STATE                    turns, state, ttl (30 days)
+//   agent turn   PK=TURN#<turnId>         SK=STATE                    state, effects, transcript, version, ttl (1 day)
+//   chat log     PK=CHATLOG#<YYYY-MM-DD>  SK=<iso>#<ref>              one LINE reply, for the nightly auditor, ttl (35 days)
+//   audit report PK=AUDITREPORT           SK=<YYYY-MM-DD>             nightly auditor result
 //   idempotency  PK=ONCE#<key>            SK=ONCE                     ttl
 // Capacity is enforced with the DAY item inside the same transaction as the booking write, so two
 // bookings racing for the last slot cannot both succeed.
 import {
   GetCommand, PutCommand, QueryCommand, UpdateCommand, DeleteCommand, TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
-import { bookingCode, isActive, sortBookings, CONVERSATION_TTL_DAYS } from './contract.js';
+import { bookingCode, isActive, sortBookings, CONVERSATION_TTL_DAYS, TURN_TTL_SEC, CHATLOG_TTL_DAYS } from './contract.js';
 
 const pad = (n) => String(n).padStart(9, '0');
 const KEY_ATTRS = ['PK', 'SK', 'GSI1PK', 'GSI1SK', 'GSI2PK', 'GSI2SK', 'ttl', 'entity'];
@@ -213,6 +216,39 @@ export function dynamoRepo(doc, table, { prefix = 'WJ' } = {}) {
         ttl: Math.floor(Date.now() / 1000) + CONVERSATION_TTL_DAYS * 86400,
       } }));
     },
+
+    async getTurn(turnId) {
+      const it = await getItem(`TURN#${turnId}`, 'STATE');
+      return it ? strip(it) : null;
+    },
+    async saveTurn(turn, { expectVersion = null } = {}) {
+      const n = { ...turn, version: (expectVersion || 0) + 1 };
+      try {
+        await send(new PutCommand({
+          TableName: T, Item: { ...n, PK: `TURN#${turn.turnId}`, SK: 'STATE', entity: 'turn', ttl: Math.floor(Date.now() / 1000) + TURN_TTL_SEC },
+          ...(expectVersion == null
+            ? { ConditionExpression: 'attribute_not_exists(PK)' }
+            : { ConditionExpression: '#v = :v', ExpressionAttributeNames: { '#v': 'version' }, ExpressionAttributeValues: { ':v': expectVersion } }),
+        }));
+      } catch (err) {
+        if (isConditionFail(err)) return null;
+        throw err;
+      }
+      return n;
+    },
+    async addChatLog(entry) {
+      await send(new PutCommand({ TableName: T, Item: {
+        ...entry, PK: `CHATLOG#${entry.date}`, SK: `${entry.at}#${entry.ref}`, entity: 'chatlog',
+        ttl: Math.floor(Date.now() / 1000) + CHATLOG_TTL_DAYS * 86400,
+      } }));
+    },
+    async listChatLogs(date) {
+      return (await queryAll({ KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': `CHATLOG#${date}` } })).map(strip);
+    },
+    async saveAuditReport(date, report) {
+      await send(new PutCommand({ TableName: T, Item: { ...report, date, PK: 'AUDITREPORT', SK: date, entity: 'auditreport', ttl: Math.floor(Date.now() / 1000) + 400 * 86400 } }));
+    },
+    async getAuditReport(date) { return strip(await getItem('AUDITREPORT', date)); },
 
     async createPayment(p) {
       const id = `PAY-${String(await nextId('payment')).padStart(6, '0')}`;
