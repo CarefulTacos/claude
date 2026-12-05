@@ -1,0 +1,280 @@
+<title>แผนผังระบบวางใจ</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* VOICE work, technical reference the owner reads before deploying
+   IDEA an engineer's system drawing: region boxes, every AWS resource the CDK code creates, numbered request paths
+   PICTURE one large SVG system map (scrolls sideways on phones), then flows and an inventory table
+   COLOUR white ground, black ink, concrete region fields, safety yellow for AI, blue-grey for us-east-1
+   TYPE Hanken Grotesk + IBM Plex Sans Thai, IBM Plex Mono for resource names
+   LAYOUT title + key counts, full-width diagram, then flows in two columns, then tables */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#18181a);--ink:light-dark(#111111,#ececea);--muted:light-dark(#5b5b57,#a6a6a0);--plane:light-dark(#eeeeec,#232325);--plane2:light-dark(#e3e8ee,#20262d);--edge:light-dark(#c9c9c4,#3b3b3e);--box:light-dark(#ffffff,#1d1d20);--mark:#ffe600;--accent:light-dark(#0b5cad,#7fb6ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hanken Grotesk","IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1280px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.1;letter-spacing:-.02em;margin:0 0 10px}
+h2{font-size:clamp(22px,2.4vw,28px);line-height:1.2;margin:0 0 12px}
+h3{font-size:17px;margin:0 0 6px}
+p{margin:0 0 10px;max-width:76ch}
+.muted{color:var(--muted)}
+code,.mono{font-family:"IBM Plex Mono",monospace;font-size:.88em}
+.counts{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:14px}
+.counts div b{font-size:28px;display:block;line-height:1.1}
+.counts div span{font-size:13px;color:var(--muted)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.diagram{margin-top:22px;border:1px solid var(--edge);background:var(--bg)}
+.diagram svg{display:block;width:100%;min-width:1080px;height:auto}
+svg text{font-family:"IBM Plex Sans Thai","Hanken Grotesk",sans-serif;fill:var(--ink);font-size:13px}
+svg .t{font-weight:600;font-size:14px}
+svg .s{fill:var(--muted);font-size:11.5px}
+svg .m{font-family:"IBM Plex Mono",monospace;font-size:11px;fill:var(--muted)}
+svg .region{fill:var(--plane);stroke:var(--edge)}
+svg .region2{fill:var(--plane2);stroke:var(--edge)}
+svg .rl{font-weight:700;font-size:13px}
+svg .b{fill:var(--box);stroke:var(--ink);stroke-width:1.2}
+svg .ai{fill:var(--mark);stroke:#111;stroke-width:1.2}
+svg .ai+text,svg .aitext{fill:#111}
+svg .ext{fill:var(--bg);stroke:var(--ink);stroke-dasharray:4 3}
+svg .ln{stroke:var(--ink);stroke-width:1.4;fill:none;marker-end:url(#ah)}
+svg .ln2{stroke:var(--accent);stroke-width:1.4;fill:none;marker-end:url(#ah2)}
+svg .dash{stroke:var(--muted);stroke-width:1.2;fill:none;stroke-dasharray:5 4;marker-end:url(#ah3)}
+svg .num{fill:var(--ink)}
+svg .numt{fill:var(--bg);font:600 11px "IBM Plex Mono",monospace}
+.legend{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:13px;color:var(--muted);margin-top:10px}
+.legend i{display:inline-block;width:26px;height:0;border-top:2px solid var(--ink);vertical-align:4px;margin-right:6px}
+.legend i.b2{border-color:var(--accent)}
+.legend i.d{border-top:2px dashed var(--muted)}
+.legend i.y{height:10px;border:1px solid #111;background:var(--mark);vertical-align:0}
+.flows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 40px}
+.flow ol{margin:0;padding-left:22px;display:grid;gap:4px;font-size:15px}
+.flow .who{font-size:13px;color:var(--muted);margin-bottom:6px}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th{text-align:left;font-size:13px;color:var(--muted);font-weight:500;border-bottom:2px solid var(--ink);padding:8px}
+td{border-bottom:1px solid var(--edge);padding:9px 8px;vertical-align:top}
+td.n{white-space:nowrap}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px}
+ul.plain{margin:0;padding-left:20px;display:grid;gap:6px;font-size:15px}
+hr{border:0;border-top:1px solid var(--edge);margin:0}
+@media(max-width:820px){.flows,.two{grid-template-columns:1fr}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--edge)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--muted);font-size:12px;flex:none;max-width:38%}}
+</style>
+
+<section class="band"><div class="wrap">
+  <h1>แผนผังระบบวางใจ</h1>
+  <p>ทุกกล่องในแผนผังคือของที่โค้ด CDK (Cloud Development Kit: เขียนโครงสร้างคลาวด์เป็นโค้ด) ในโฟลเดอร์ <code>wangjai/infra</code> สร้างจริงเมื่อ deploy ระบบแบ่งเป็น 2 ชุด (stack: ชุดทรัพยากรที่สร้างและลบพร้อมกัน): <b>Wangjai</b> อยู่ในภูมิภาคไทย และ <b>WangjaiEdge</b> อยู่ที่ us-east-1 (สหรัฐฯ ฝั่งตะวันออก) เพราะ AWS บังคับให้ไฟร์วอลล์และใบรับรองของ CloudFront อยู่ที่นั่น</p>
+  <p class="muted">ร่างจากโค้ด ณ 5 ธ.ค. 2569 · ยังไม่ได้ deploy · บนมือถือเลื่อนแผนผังไปทางซ้าย-ขวาได้</p>
+  <div class="counts">
+    <div><b>2</b><span>stack (ไทย + us-east-1)</span></div>
+    <div><b>6</b><span>ฟังก์ชัน Lambda</span></div>
+    <div><b>1</b><span>ตาราง DynamoDB</span></div>
+    <div><b>4</b><span>ตู้เซฟรหัส</span></div>
+    <div><b>6</b><span>งานตั้งเวลา</span></div>
+    <div><b>5</b><span>กฎไฟร์วอลล์</span></div>
+  </div>
+
+  <div class="diagram scroll" role="img" aria-label="แผนผังระบบวางใจบน AWS">
+  <svg viewBox="0 0 1240 1000">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink)"/></marker>
+      <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--accent)"/></marker>
+      <marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker>
+    </defs>
+
+    <!-- column A: outside AWS -->
+    <text x="20" y="28" class="rl">นอก AWS</text>
+    <rect class="ext" x="20" y="44" width="190" height="62" rx="4"/><text x="34" y="70" class="t">ครอบครัว · เว็บ</text><text x="34" y="90" class="s">book.html · pay.html</text>
+    <rect class="ext" x="20" y="124" width="190" height="62" rx="4"/><text x="34" y="150" class="t">คุณเบิร์ด · หลังบ้าน</text><text x="34" y="170" class="s">/admin/ บนมือถือ</text>
+    <rect class="ext" x="20" y="250" width="190" height="92" rx="4"/><text x="34" y="276" class="t">LINE Platform</text><text x="34" y="296" class="s">ครอบครัวแชท · ผู้ช่วย</text><text x="34" y="314" class="s">ปุ่มอนุมัติของเจ้าของ</text><text x="34" y="332" class="s">(ระบบของ LINE)</text>
+    <rect class="ext" x="20" y="560" width="190" height="72" rx="4"/><text x="34" y="586" class="t">Opn Payments</text><text x="34" y="606" class="s">QR พร้อมเพย์ · คืนเงิน</text>
+    <rect class="ext" x="20" y="840" width="190" height="72" rx="4"/><text x="34" y="866" class="t">GitHub Actions</text><text x="34" y="886" class="s">กดรัน deploy เอง</text>
+
+    <!-- column B: edge / us-east-1 -->
+    <rect class="region2" x="236" y="14" width="200" height="460" rx="6"/>
+    <text x="250" y="36" class="rl">Global + us-east-1</text><text x="250" y="54" class="m">stack WangjaiEdge</text>
+    <rect class="b" x="252" y="70" width="168" height="70" rx="3"/><text x="264" y="94" class="t">AWS WAF</text><text x="264" y="112" class="s">ไฟร์วอลล์ 5 กฎ</text><text x="264" y="128" class="s">จำกัดยิงจอง/ล็อกอิน</text>
+    <rect class="b" x="252" y="160" width="168" height="150" rx="3" style="stroke-width:2"/><text x="264" y="186" class="t">CloudFront</text><text x="264" y="204" class="s">ประตูหน้าของทั้งระบบ</text><text x="264" y="226" class="m">/          → S3</text><text x="264" y="242" class="m">/admin/*   → S3</text><text x="264" y="258" class="m">/api/*     → API</text><text x="264" y="274" class="m">/webhooks/* → API</text><text x="264" y="296" class="s">+ CloudFront Functions 2 ตัว</text>
+    <rect class="b" x="252" y="330" width="168" height="54" rx="3"/><text x="264" y="354" class="t">ACM</text><text x="264" y="372" class="s">ใบรับรอง https (ถ้ามีโดเมน)</text>
+    <rect class="b" x="252" y="400" width="168" height="58" rx="3"/><text x="264" y="424" class="t">AWS Budgets</text><text x="264" y="442" class="s">เตือนที่ $20 · $50</text>
+
+    <!-- region: Thailand -->
+    <rect class="region" x="460" y="14" width="764" height="972" rx="6"/>
+    <text x="476" y="36" class="rl">ภูมิภาคไทย ap-southeast-7</text><text x="476" y="54" class="m">stack Wangjai</text>
+
+    <!-- column C -->
+    <rect class="b" x="478" y="70" width="180" height="70" rx="3"/><text x="490" y="94" class="t">S3 · SiteBucket</text><text x="490" y="112" class="s">ไฟล์หน้าเว็บ (ปิดสาธารณะ)</text><text x="490" y="128" class="s">เข้าได้ผ่าน OAC เท่านั้น</text>
+    <rect class="b" x="478" y="160" width="180" height="56" rx="3"/><text x="490" y="184" class="t">S3 · LogBucket</text><text x="490" y="202" class="s">บันทึกการเข้าเว็บ</text>
+    <rect class="b" x="478" y="250" width="180" height="200" rx="3" style="stroke-width:2"/><text x="490" y="276" class="t">API Gateway</text><text x="490" y="294" class="s">HTTP API · ประตูรับคำขอ</text><text x="490" y="318" class="m">/api/{proxy+}</text><text x="490" y="336" class="m">/api/admin/{proxy+}</text><text x="490" y="354" class="m">/webhooks/line</text><text x="490" y="372" class="m">/webhooks/payment</text><text x="490" y="396" class="s">จำกัด 25 ครั้ง/วินาที</text><text x="490" y="414" class="s">ต้องมีหัว X-Origin-Verify</text><text x="490" y="432" class="s">(มาจาก CloudFront เท่านั้น)</text>
+    <rect class="b" x="478" y="840" width="180" height="72" rx="3"/><text x="490" y="864" class="t">IAM · Deploy role</text><text x="490" y="882" class="s">OIDC ให้ GitHub ยืมสิทธิ์</text><text x="490" y="898" class="s">ชั่วคราว ไม่มีรหัสถาวร</text>
+    <rect class="b" x="478" y="760" width="180" height="58" rx="3"/><text x="490" y="784" class="t">CloudFormation</text><text x="490" y="802" class="s">สร้างทุกกล่องตามพิมพ์เขียว</text>
+
+    <!-- column D: Lambdas -->
+    <text x="690" y="74" class="rl">Lambda (Node.js 22 · ARM)</text>
+    <rect class="b" x="690" y="86" width="190" height="58" rx="3"/><text x="702" y="110" class="t">ApiFn</text><text x="702" y="128" class="s">จอง · ว่างไหม · หน้าชำระเงิน</text>
+    <rect class="b" x="690" y="160" width="190" height="58" rx="3"/><text x="702" y="184" class="t">AdminFn</text><text x="702" y="202" class="s">หลังบ้านทั้งหมด · อนุมัติ</text>
+    <rect class="b" x="690" y="270" width="190" height="58" rx="3"/><text x="702" y="294" class="t">LineWebhookFn</text><text x="702" y="312" class="s">ตรวจลายเซ็น LINE แล้วส่งต่อ</text>
+    <rect class="ai" x="690" y="360" width="190" height="78" rx="3"/><text x="702" y="384" class="t aitext">LineAgentFn</text><text x="702" y="402" class="s aitext" style="fill:#3b3800">บอท AI · 512 MB · 90 วินาที</text><text x="702" y="420" class="s aitext" style="fill:#3b3800">กติกาฉุกเฉิน/อนุมัติในโค้ด</text>
+    <rect class="b" x="690" y="560" width="190" height="72" rx="3"/><text x="702" y="584" class="t">PaymentWebhookFn</text><text x="702" y="602" class="s">เงินเข้า → ถาม Opn ซ้ำ</text><text x="702" y="618" class="s">→ ชำระแล้ว → จัดผู้ช่วย</text>
+    <rect class="b" x="690" y="680" width="190" height="72" rx="3"/><text x="702" y="704" class="t">SchedulerFn</text><text x="702" y="722" class="s">เตือนนัด · หมดเวลาจ่าย</text><text x="702" y="738" class="s">สรุปเช้า · เตือนอนุมัติ</text>
+
+    <!-- column E -->
+    <rect class="b" x="940" y="86" width="268" height="118" rx="3" style="stroke-width:2"/><text x="952" y="110" class="t">DynamoDB · ตารางเดียว</text><text x="952" y="128" class="s">นัด ลูกค้า ผู้ช่วย ค่าใช้จ่าย ตั้งค่า</text><text x="952" y="146" class="s">คำขออนุมัติ · ประวัติแชท (TTL 30 วัน)</text><text x="952" y="164" class="s">จ่ายตามใช้ · PITR กู้ย้อนหลัง 35 วัน</text><text x="952" y="182" class="s">เข้ารหัส · ห้ามลบเมื่อลบ stack</text>
+    <rect class="b" x="940" y="224" width="268" height="104" rx="3"/><text x="952" y="248" class="t">Secrets Manager · 4 ตู้</text><text x="952" y="268" class="m">wangjai/admin   รหัสหลังบ้าน</text><text x="952" y="284" class="m">wangjai/line    รหัส LINE</text><text x="952" y="300" class="m">wangjai/opn     รหัส Opn</text><text x="952" y="316" class="m">origin-verify   กุญแจ CloudFront</text>
+    <rect class="ai" x="940" y="360" width="268" height="118" rx="3"/><text x="952" y="384" class="t aitext">Amazon Bedrock</text><text x="952" y="404" class="s aitext" style="fill:#3b3800">Converse API + tool use</text><text x="952" y="422" class="s aitext" style="fill:#3b3800">โมเดลตาม BEDROCK_MODEL_ID</text><text x="952" y="440" class="s aitext" style="fill:#3b3800">Guardrail: ปิดบังเบอร์/อีเมล/</text><text x="952" y="458" class="s aitext" style="fill:#3b3800">เลขบัตร · ห้ามแนะนำการรักษา</text>
+    <rect class="b" x="940" y="660" width="268" height="112" rx="3"/><text x="952" y="684" class="t">EventBridge Scheduler · 6 งาน</text><text x="952" y="704" class="m">07:00 สรุปงานเจ้าของ</text><text x="952" y="720" class="m">10:00 ทักนัดครั้งหน้า</text><text x="952" y="736" class="m">19:00 เตือนคืนก่อนนัด</text><text x="952" y="752" class="m">ทุก 15/30 นาที จ่ายเงิน·หลังนัด·อนุมัติ</text>
+    <rect class="b" x="940" y="800" width="268" height="72" rx="3"/><text x="952" y="824" class="t">CloudWatch</text><text x="952" y="842" class="s">บันทึก 30 วัน · เตือนเมื่อ Lambda</text><text x="952" y="858" class="s">ผิดพลาดหรือ API ตอบ 5xx</text>
+    <rect class="b" x="940" y="890" width="268" height="58" rx="3"/><text x="952" y="914" class="t">SNS</text><text x="952" y="932" class="s">ส่งอีเมลเตือนถึงคุณ</text>
+
+    <!-- users -> WAF/CloudFront -->
+    <path class="ln" d="M210 75 H236 V105 H252"/>
+    <path class="ln" d="M210 155 H230 V105"/>
+    <path class="ln" d="M336 140 V160"/>
+    <!-- LINE webhook in -->
+    <path class="ln2" d="M210 280 H240 V270 H252"/>
+    <!-- Opn webhook in -->
+    <path class="ln2" d="M210 580 H226 V290 H252"/>
+    <!-- CloudFront -> S3 -->
+    <path class="ln" d="M420 200 H448 V105 H478"/>
+    <!-- CloudFront logs -->
+    <path class="dash" d="M420 220 H452 V188 H478"/>
+    <!-- CloudFront -> API GW -->
+    <path class="ln" d="M420 268 H478"/>
+    <!-- API GW -> lambdas -->
+    <path class="ln" d="M658 290 H672 V115 H690"/>
+    <path class="ln" d="M672 189 H690"/>
+    <path class="ln2" d="M658 350 H680 V299 H690"/>
+    <path class="ln2" d="M658 372 H668 V596 H690"/>
+    <!-- webhook -> agent (async) -->
+    <path class="ln2" d="M785 328 V360"/>
+    <text x="792" y="350" class="s">เรียกแบบไม่รอ</text>
+    <!-- agent -> bedrock -->
+    <path class="ln" d="M880 400 H940"/>
+    <!-- bus to DynamoDB & Secrets -->
+    <path d="M910 115 V716" style="stroke:var(--ink);stroke-width:2"/>
+    <path d="M880 115 H910 M880 189 H910 M880 420 H910 M880 596 H910 M880 716 H910" style="stroke:var(--ink);stroke-width:1.4"/>
+    <path class="ln" d="M910 140 H940"/>
+    <path class="ln" d="M910 276 H940"/>
+    <text x="902" y="560" class="s" transform="rotate(-90 902 560)">อ่าน/เขียนข้อมูล + อ่านรหัส</text>
+    <!-- webhook fn reads only line secret -->
+    <path class="dash" d="M880 290 H926 V300 H940"/>
+    <!-- outbound to LINE (reply/push) -->
+    <path class="ln2" d="M760 438 V496 H446 V330 H210"/>
+    <text x="474" y="516" class="s">ตอบแชท · การ์ดอนุมัติ → LINE</text>
+    
+    <!-- payment fn -> Opn API -->
+    <path class="ln2" d="M690 612 H440 V612 H210"/>
+    <text x="474" y="630" class="s">ถามสถานะการจ่ายจาก Opn ซ้ำ · สั่งคืนเงิน</text>
+    <!-- scheduler -> fn -->
+    <path class="ln" d="M940 740 H880"/>
+    <!-- cloudwatch -> sns -->
+    <path class="ln" d="M1074 872 V890"/>
+    <!-- deploy path -->
+    <path class="dash" d="M210 876 H478"/>
+    <path class="dash" d="M568 840 V818"/>
+    <path class="dash" d="M568 760 V730 H660"/>
+    <text x="582" y="744" class="s">สร้าง/อัปเดตทุกกล่อง</text>
+
+    <!-- numbered markers -->
+    <g><circle class="num" cx="222" cy="64" r="9"/><text class="numt" x="218.5" y="68">1</text></g>
+    <g><circle class="num" cx="222" cy="270" r="9"/><text class="numt" x="218.5" y="274">2</text></g>
+    <g><circle class="num" cx="222" cy="570" r="9"/><text class="numt" x="218.5" y="574">3</text></g>
+    <g><circle class="num" cx="1220" cy="700" r="9"/><text class="numt" x="1216.5" y="704">4</text></g>
+    <g><circle class="num" cx="222" cy="866" r="9"/><text class="numt" x="218.5" y="870">5</text></g>
+  </svg>
+  </div>
+  <div class="legend"><span><i></i>คำขอจากเว็บและข้อมูล</span><span><i class="b2"></i>ข้อความ LINE และการเงิน</span><span><i class="d"></i>deploy, บันทึก, สิทธิ์จำกัด</span><span><i class="y"></i>ส่วนที่ใช้ AI</span><span>วงกลมเลข = เส้นทางในหัวข้อถัดไป</span></div>
+</div></section>
+
+<hr>
+<section class="band"><div class="wrap">
+  <h2>5 เส้นทางที่ระบบทำงาน</h2>
+  <div class="flows">
+    <div class="flow"><h3>① ครอบครัวจองผ่านเว็บ</h3><div class="who">เว็บ → WAF → CloudFront → API Gateway → ApiFn → DynamoDB</div><ol>
+      <li>เปิดเว็บ CloudFront ส่งไฟล์จาก S3 ผ่าน OAC (Origin Access Control: กุญแจที่ให้เฉพาะ CloudFront อ่าน S3 ได้)</li>
+      <li>กดส่งฟอร์ม WAF (Web Application Firewall: ไฟร์วอลล์เว็บ) ตรวจว่าไม่ใช่บอตและไม่ยิงถี่เกิน</li>
+      <li>CloudFront แนบหัว X-Origin-Verify แล้วส่งต่อ API Gateway ใครยิงตรงเข้า API โดยไม่ผ่าน CloudFront จะถูกปฏิเสธ</li>
+      <li>ApiFn คิดราคา เช็กคิว บันทึกนัดลง DynamoDB สถานะ "ใหม่" และสร้างคำขออนุมัติ</li>
+      <li>คุณกดอนุมัติในหลังบ้าน (AdminFn) หรือปุ่มใน LINE แล้วลูกค้าได้ลิงก์ชำระเงิน</li>
+    </ol></div>
+    <div class="flow"><h3>② ครอบครัวแชทใน LINE</h3><div class="who">LINE → CloudFront → API Gateway → LineWebhookFn → LineAgentFn → Bedrock</div><ol>
+      <li>LINE ส่ง webhook (ข้อความแจ้งอัตโนมัติ) มาที่ <code>/webhooks/line</code></li>
+      <li>LineWebhookFn ตรวจลายเซ็น HMAC (Hash-based Message Authentication Code) ว่ามาจาก LINE จริง ตอบ LINE ภายในไม่กี่ร้อยมิลลิวินาที แล้วส่งงานต่อแบบไม่รอ</li>
+      <li>LineAgentFn เช็กกติกาในโค้ดก่อน ฉุกเฉิน → ตอบ 1669 ทันที ร้องเรียน → เงียบและแจ้งคุณ โดยไม่เรียก AI</li>
+      <li>ถ้าผ่าน ส่งบทสนทนาให้ Bedrock ผ่าน Converse API AI เลือกเครื่องมือ (เช็กคิว คิดราคา สร้างนัด) ส่วนการคำนวณจริงเป็นโค้ด</li>
+      <li>Guardrail ตรวจคำตอบก่อนส่ง แล้วตอบกลับผ่าน LINE ถ้าต้องอนุมัติ คุณได้การ์ดพร้อมปุ่มใน LINE</li>
+    </ol></div>
+    <div class="flow"><h3>③ ลูกค้าจ่ายเงิน</h3><div class="who">Opn → CloudFront → API Gateway → PaymentWebhookFn → Opn API → DynamoDB</div><ol>
+      <li>ลูกค้าสแกน QR พร้อมเพย์ที่ Opn สร้างตามยอดของนัด</li>
+      <li>Opn ส่ง webhook มาที่ <code>/webhooks/payment</code></li>
+      <li>PaymentWebhookFn ไม่เชื่อข้อมูลที่ส่งมา แต่ถาม Opn ซ้ำด้วยรหัสลับของเราเพื่อยืนยันยอดและสถานะ</li>
+      <li>ยืนยันแล้ว เปลี่ยนนัดเป็น "ชำระแล้ว" และจัดผู้ช่วยที่ว่างให้อัตโนมัติ</li>
+    </ol></div>
+    <div class="flow"><h3>④ งานตั้งเวลา</h3><div class="who">EventBridge Scheduler → SchedulerFn → DynamoDB + LINE</div><ol>
+      <li>เวลาทั้งหมดเป็นเวลาไทย (Asia/Bangkok)</li>
+      <li>07:00 ส่งสรุปงานวันนี้ให้คุณ · 10:00 ทักลูกค้าที่มีนัดครั้งหน้าใน 14 วัน · 19:00 เตือนคืนก่อนนัด</li>
+      <li>ทุก 15 นาที ยกเลิกนัดที่เลยเวลาจ่าย 24 ชั่วโมง</li>
+      <li>ทุก 30 นาที ส่งยอดส่วนเพิ่มหลังจบนัด และเตือนคำขออนุมัติที่ค้าง (เตือนจริงทุก 2 ชั่วโมง เฉพาะ 07:00–21:00)</li>
+    </ol></div>
+    <div class="flow"><h3>⑤ นำระบบขึ้น AWS (deploy)</h3><div class="who">GitHub Actions → IAM role (OIDC) → CloudFormation</div><ol>
+      <li>คุณกด Run workflow ใน GitHub</li>
+      <li>GitHub ขอสิทธิ์ชั่วคราวผ่าน OIDC (OpenID Connect) จาก IAM (Identity and Access Management) role ที่สร้างไว้ครั้งแรก ไม่มีรหัสถาวรเก็บที่ไหน</li>
+      <li>รันชุดทดสอบ สร้างหน้าเว็บ แล้ว <code>cdk deploy</code> สร้างพิมพ์เขียวให้ CloudFormation (บริการสร้างทรัพยากรตามพิมพ์เขียว) สร้างหรือแก้ทุกกล่อง</li>
+      <li>อัปโหลดหน้าเว็บขึ้น S3 และล้างแคช CloudFront</li>
+    </ol></div>
+    <div class="flow"><h3>เมื่อมีปัญหา</h3><div class="who">CloudWatch → SNS → อีเมลคุณ</div><ol>
+      <li>ทุก Lambda เขียน log (บันทึกการทำงาน) ลง CloudWatch เก็บ 30 วัน</li>
+      <li>ถ้า Lambda ผิดพลาดหรือ API ตอบรหัส 5xx (เซิร์ฟเวอร์ผิดพลาด) CloudWatch Alarm ส่งเรื่องให้ SNS (Simple Notification Service) ส่งอีเมลถึงคุณ</li>
+      <li>AWS Budgets ส่งอีเมลเมื่อค่าใช้จ่ายถึง 40% และ 100% ของ $50 หรือคาดว่าจะเกิน</li>
+    </ol></div>
+  </div>
+</div></section>
+
+<hr>
+<section class="band"><div class="wrap">
+  <h2>รายการทรัพยากรและสิทธิ์</h2>
+  <p>ใช้หลัก least privilege (ให้สิทธิ์น้อยที่สุด) แต่ละฟังก์ชันอ่านได้เฉพาะตู้เซฟที่จำเป็น และมีเพียง LineAgentFn ที่เรียก AI ได้</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>ชื่อ</th><th>หน้าที่</th><th>ตั้งค่า</th><th>สิทธิ์ที่ได้</th></tr></thead>
+    <tbody>
+      <tr><td data-l="ชื่อ" class="n"><code>ApiFn</code></td><td data-l="หน้าที่">หน้าเว็บสาธารณะ: ตั้งค่า วันว่าง สร้างนัด หน้าชำระเงิน</td><td data-l="ตั้งค่า">256 MB · 15 วินาที</td><td data-l="สิทธิ์">ตาราง (อ่าน/เขียน) · LINE · origin</td></tr>
+      <tr><td data-l="ชื่อ" class="n"><code>AdminFn</code></td><td data-l="หน้าที่">หลังบ้านทั้งหมด รวมคิวรออนุมัติ</td><td data-l="ตั้งค่า">256 MB · 29 วินาที</td><td data-l="สิทธิ์">ตาราง · admin · LINE · Opn · origin</td></tr>
+      <tr><td data-l="ชื่อ" class="n"><code>LineWebhookFn</code></td><td data-l="หน้าที่">ตรวจลายเซ็น LINE แล้วส่งต่อ</td><td data-l="ตั้งค่า">256 MB · 15 วินาที</td><td data-l="สิทธิ์">LINE · origin · เรียก LineAgentFn (ไม่มีสิทธิ์ตาราง)</td></tr>
+      <tr><td data-l="ชื่อ" class="n"><code>LineAgentFn</code></td><td data-l="หน้าที่">บอท AI และปุ่มอนุมัติ</td><td data-l="ตั้งค่า">512 MB · 90 วินาที</td><td data-l="สิทธิ์">ตาราง · LINE · Opn · Bedrock (เฉพาะโมเดลที่ตั้ง) · Guardrail</td></tr>
+      <tr><td data-l="ชื่อ" class="n"><code>PaymentWebhookFn</code></td><td data-l="หน้าที่">รับแจ้งเงินเข้าจาก Opn</td><td data-l="ตั้งค่า">256 MB · 15 วินาที</td><td data-l="สิทธิ์">ตาราง · LINE · Opn · origin</td></tr>
+      <tr><td data-l="ชื่อ" class="n"><code>SchedulerFn</code></td><td data-l="หน้าที่">งานตั้งเวลา 6 งาน</td><td data-l="ตั้งค่า">256 MB · 120 วินาที</td><td data-l="สิทธิ์">ตาราง · LINE · Opn · origin</td></tr>
+      <tr><td data-l="ชื่อ" class="n">DynamoDB</td><td data-l="หน้าที่">ข้อมูลทั้งหมด ตารางเดียว (single table: เก็บหลายชนิดข้อมูลในตารางเดียว แยกด้วยคีย์ PK/SK)</td><td data-l="ตั้งค่า">จ่ายตามใช้ · PITR (Point-In-Time Recovery) · TTL (Time To Live) · มีดัชนีเสริม</td><td data-l="สิทธิ์">—</td></tr>
+      <tr><td data-l="ชื่อ" class="n">S3 × 2</td><td data-l="หน้าที่">ไฟล์เว็บ และบันทึกการเข้าเว็บ</td><td data-l="ตั้งค่า">ปิดสาธารณะ · บังคับ https · เข้ารหัส</td><td data-l="สิทธิ์">CloudFront อ่านได้ผ่าน OAC</td></tr>
+      <tr><td data-l="ชื่อ" class="n">WAF</td><td data-l="หน้าที่">กรองก่อนถึงระบบ</td><td data-l="ตั้งค่า">IP อันตราย · กฎทั่วไป · อินพุตอันตราย · จอง/ล็อกอิน 100 ครั้ง/5 นาที/IP · webhook 2,000</td><td data-l="สิทธิ์">—</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<hr>
+<section class="band"><div class="wrap two">
+  <div>
+    <h2>ชั้นป้องกัน 7 ชั้น</h2>
+    <ul class="plain">
+      <li><b>WAF:</b> กรองบอต IP อันตราย และการยิงถี่</li>
+      <li><b>CloudFront เป็นทางเข้าทางเดียว:</b> S3 เปิดผ่าน OAC เท่านั้น API ต้องมีหัว X-Origin-Verify ที่รู้แค่ CloudFront</li>
+      <li><b>ตรวจลายเซ็น:</b> ข้อความ LINE ตรวจด้วย HMAC · เงินจาก Opn ถามยืนยันซ้ำทุกครั้ง</li>
+      <li><b>หลังบ้าน:</b> เก็บรหัสผ่านแบบ PBKDF2 (Password-Based Key Derivation Function 2: แปลงรหัสให้ย้อนกลับไม่ได้) คุกกี้ HttpOnly ล็อกเมื่อเดาผิดหลายครั้ง</li>
+      <li><b>กติกาในโค้ด:</b> ฉุกเฉิน ร้องเรียน ส่วนลด คืนเงิน และการอนุมัติ ไม่ได้ฝากไว้กับ AI</li>
+      <li><b>Guardrail:</b> ปิดบังเบอร์ อีเมล และเลขบัตรประชาชนในคำตอบ และห้ามแนะนำการรักษา</li>
+      <li><b>IAM:</b> แต่ละฟังก์ชันได้สิทธิ์เท่าที่จำเป็น · deploy ใช้ OIDC ไม่มี access key ถาวร</li>
+    </ul>
+  </div>
+  <div>
+    <h2>ยังไม่ได้ทดสอบกับของจริง</h2>
+    <ul class="plain">
+      <li>ยังไม่เคย deploy ขึ้นบัญชีใด ทุกอย่างทดสอบบนเครื่องจำลองและ <code>cdk synth</code></li>
+      <li>Bedrock และ Guardrail ในภูมิภาคไทย อาจต้องใช้ cross-region inference (ส่งไปประมวลผลภูมิภาคอื่น)</li>
+      <li>หัว X-Origin-Verify ที่อ่านค่าจาก Secrets Manager สร้างพิมพ์เขียวได้ แต่ยังไม่เคยรันจริง</li>
+      <li>รูปแบบ API ของ Opn เขียนจากความจำ ทดสอบกับตัวจำลองเท่านั้น</li>
+      <li>DynamoDB ทดสอบกับตัวจำลอง ไม่ใช่ฐานข้อมูลจริง</li>
+      <li>หน้าตาการ์ดอนุมัติใน LINE จริง</li>
+    </ul>
+  </div>
+</div></section>
