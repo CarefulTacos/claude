@@ -130,7 +130,7 @@ export class MainStack extends Stack {
     // Constructed, not referenced: the scheduler's own role would otherwise depend on itself.
     const schedulerArn = `arn:aws:lambda:${this.region}:${this.account}:function:${names.schedulerFunction}`;
     common.SCHEDULER_FUNCTION_ARN = schedulerArn;
-    const api = fn('ApiFn', 'api.mjs', { description: 'Public API: config, availability, bookings, payment page' });
+    const api = fn('ApiFn', 'api.mjs', { description: 'Public API: config, availability, bookings, payment page, job applications, staff portal (trainer agent)', timeout: 29, env: teamEnv });
     const admin = fn('AdminFn', 'admin.mjs', { description: 'Back office API (/api/admin/*)', timeout: 29 });
     const agent = fn('LineAgentFn', 'line-agent.mjs', {
       description: 'LINE agent: concierge (Bedrock or AgentCore) + reviewer checks', memory: 512, timeout: 120, env: teamEnv,
@@ -138,7 +138,7 @@ export class MainStack extends Stack {
     const lineWebhook = fn('LineWebhookFn', 'line-webhook.mjs', { description: 'LINE webhook: verify signature, hand off to the agent', env: { AGENT_FUNCTION_NAME: agent.functionName } });
     const payWebhook = fn('PaymentWebhookFn', 'payment-webhook.mjs', { description: 'Opn Payments webhook (re-fetches the charge)' });
     const jobs = fn('SchedulerFn', 'scheduler.mjs', {
-      description: 'Scheduled jobs: reminders, payment expiry, post-visit, digest, follow-ups, owner brief, nightly audit, analytics export',
+      description: 'Scheduled jobs: reminders, payments, digest, follow-ups, agent team, back-office agents, manager, analytics export',
       timeout: 600, memory: 512, functionName: names.schedulerFunction,
       env: { ...teamEnv, ANALYTICS_BUCKET: analyticsBucket.bucketName, ANALYTICS_PREFIX: name },
     });
@@ -150,9 +150,10 @@ export class MainStack extends Stack {
     for (const f of [api, admin, agent, lineWebhook, payWebhook, jobs]) lineSecret.grantRead(f);
     for (const f of [admin, agent, payWebhook, jobs]) opnSecret.grantRead(f);
     agent.grantInvoke(lineWebhook);
-    // Bedrock: the LINE agent (concierge + reviewer) and the scheduler (owner brief + nightly auditor, direct mode).
+    // Bedrock: the LINE agent (concierge + reviewer + slip reading), the scheduler (owner brief, auditor, back-office
+    // agents, manager) and the public API (trainer + reviewer grading in the staff portal).
     const modelArns = [...new Set([props.bedrockModelId, reviewerModelId].flatMap((m) => bedrockModelArns(m, this.region, this.account)))];
-    for (const f of [agent, jobs]) {
+    for (const f of [api, agent, jobs]) {
       f.addToRolePolicy(new iam.PolicyStatement({
         sid: 'BedrockConverseConfiguredModelOnly',
         actions: ['bedrock:InvokeModel'], // Converse is authorised as bedrock:InvokeModel
@@ -167,7 +168,7 @@ export class MainStack extends Stack {
     analyticsBucket.grantPut(jobs, `${name}/*`);
     if (props.agentCoreRegion) {
       const acRegion = props.agentCoreRegion;
-      for (const f of [agent, jobs]) {
+      for (const f of [api, agent, jobs]) {
         f.addToRolePolicy(new iam.PolicyStatement({
           sid: 'ReadAgentCoreConfig', actions: ['ssm:GetParameter'],
           resources: [`arn:aws:ssm:${acRegion}:${this.account}:parameter${names.configParam}`],
@@ -303,6 +304,12 @@ export class MainStack extends Stack {
     schedule('ApprovalReminders', 'rate(30 minutes)', 'approvals'); // owner reminders 07:00-21:00 every 2 h, <24 h auto-decline
     schedule('NightlyAudit', 'cron(30 2 * * ? *)', 'audit');        // auditor agent reads yesterday's masked chats; result in the 07:00 digest
     schedule('AnalyticsExport', 'cron(0 3 * * ? *)', 'analytics-export');
+    // Back-office agents and the manager (see backend/src/scheduler/staff-jobs.js, manager-jobs.js).
+    schedule('Coordinate', 'rate(15 minutes)', 'coordinate');           // unconfirmed (20:00) / late check-in alerts, family report catch-up
+    schedule('Payroll', 'cron(0 8 ? * MON *)', 'payroll');              // last week's assistant pay summary
+    schedule('MarketingDrafts', 'cron(0 10 ? * THU *)', 'marketing');   // 3 draft posts for the owner
+    schedule('ManagerCheck', 'rate(1 hour)', 'manager-check');          // may pause a broken agent, alerts once a day
+    schedule('ManagerReport', 'cron(10 7 * * ? *)', 'manager');         // morning report on every agent and job
 
     // ---------- analytics catalog: Glue tables + Athena workgroup (data source for Amazon Quick) ----------
     if (props.analyticsCatalog !== false) this.analyticsCatalog(name, analyticsBucket);
