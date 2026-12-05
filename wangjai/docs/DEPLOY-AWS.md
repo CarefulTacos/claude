@@ -1,6 +1,6 @@
 # วิธีเปิดใช้ระบบบน AWS (วางใจ)
 
-ระบบทั้งหมดอยู่บน AWS ภูมิภาคกรุงเทพฯ (`ap-southeast-7`) ยกเว้น WAF ใบรับรองโดเมน และงบประมาณ ซึ่ง AWS บังคับให้อยู่ที่ `us-east-1`
+ข้อมูลทั้งหมดอยู่บน AWS ภูมิภาคกรุงเทพฯ (`ap-southeast-7`) ยกเว้น WAF ใบรับรองโดเมน และงบประมาณ ซึ่ง AWS บังคับให้อยู่ที่ `us-east-1` และทีม AI บน Amazon Bedrock AgentCore ซึ่งอยู่ที่สิงคโปร์ (`ap-southeast-1`) เพราะ AgentCore ยังไม่มีในกรุงเทพฯ (AgentCore ไม่เก็บข้อมูลการจอง เครื่องมือของมันอ่าน/เขียนตารางที่กรุงเทพฯ)
 
 | ส่วน | บริการ AWS |
 | --- | --- |
@@ -9,6 +9,8 @@
 | ฐานข้อมูล | DynamoDB (ตารางเดียว จ่ายตามใช้ สำรองย้อนหลัง 35 วัน) |
 | รหัสผ่าน/คีย์ | Secrets Manager |
 | บอท LINE | Lambda + Amazon Bedrock (Converse + Guardrail) |
+| ทีม AI (ผู้ตอบแชต, ผู้ตรวจ, ผู้ช่วยเจ้าของ, ผู้ตรวจย้อนหลัง) | Amazon Bedrock AgentCore: Runtime, Gateway, Memory, Policy, Observability (สิงคโปร์) |
+| ข้อมูลสำหรับรายงาน (Amazon Quick) | S3 + Glue + Athena (export ทุกคืน ไม่มีชื่อ/เบอร์/ที่อยู่) ดู [QUICK-SETUP.md](QUICK-SETUP.md) |
 | งานตามเวลา | EventBridge Scheduler (เวลาไทย) |
 | แจ้งเตือน | CloudWatch Alarm → อีเมล, AWS Budgets $20/$50 |
 
@@ -28,12 +30,14 @@ AWS Console → มุมขวาบนชื่อบัญชี → **Accoun
    - ถ้าโมเดลไม่มีในกรุงเทพฯ โดยตรง ให้ใช้ inference profile แบบ cross-region: ข้อมูลแชตอาจถูกประมวลผลในภูมิภาคอื่นใน APAC ให้ระบุไว้ในนโยบายความเป็นส่วนตัว
    - ถ้าในหน้า Bedrock ของกรุงเทพฯ ไม่มีโมเดลหรือ Guardrails ให้เลือกเลย แจ้งนักพัฒนา (ต้องย้าย Bedrock ไปภูมิภาคอื่น ดู "ข้อจำกัด" ด้านล่าง)
 4. นำค่า ID ไปใส่ใน GitHub variable `BEDROCK_MODEL_ID` (ขั้นที่ 5) ถ้ายังไม่ใส่ บอทจะตอบว่า "ระบบขัดข้อง" และแจ้งเจ้าของทุกข้อความ
+5. **ผู้ตรวจ (AI)** ควรใช้โมเดลคนละตัวกับตัวที่ตอบแชต (โมเดลต่างกันมักพลาดคนละแบบ จึงจับผิดกันได้ดีกว่า) ขอสิทธิ์อีกโมเดลแล้วใส่ ID ใน `BEDROCK_REVIEWER_MODEL_ID` (ไม่ใส่ = ใช้ตัวเดียวกัน)
+6. ทำข้อ 1–3 ซ้ำที่ภูมิภาค **Asia Pacific (Singapore)** ด้วย (ทีม AI บน AgentCore เรียกโมเดลจากสิงคโปร์) ใช้ inference profile ID เดียวกันได้ถ้าขึ้นต้นด้วย `apac.` หรือ `global.`
 
-### 3. CDK bootstrap (เตรียมบัญชีให้ deploy ได้) ทั้ง 2 ภูมิภาค
+### 3. CDK bootstrap (เตรียมบัญชีให้ deploy ได้) ทั้ง 3 ภูมิภาค
 เปิด **CloudShell** (ไอคอน `>_` แถบบนของ AWS Console) แล้วพิมพ์:
 ```bash
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
-npx --yes aws-cdk@2 bootstrap aws://$ACCOUNT/ap-southeast-7 aws://$ACCOUNT/us-east-1
+npx --yes aws-cdk@2 bootstrap aws://$ACCOUNT/ap-southeast-7 aws://$ACCOUNT/us-east-1 aws://$ACCOUNT/ap-southeast-1
 ```
 
 ### 4. ให้ GitHub deploy ได้โดยไม่ต้องใช้ access key (OIDC)
@@ -56,10 +60,12 @@ GitHub repo → **Settings → Secrets and variables → Actions → Variables �
 | `ALERT_EMAIL` | อีเมลรับแจ้งเตือนระบบล่มและงบประมาณ | แนะนำ |
 | `BEDROCK_MODEL_ID` | Inference profile ID จากขั้นที่ 2 | ใช่ (สำหรับบอท) |
 | `DOMAIN_NAME` | โดเมนของเรา เช่น `wangjai.co.th` (เว้นว่าง = ใช้ `xxxx.cloudfront.net`) | ไม่ |
+| `BEDROCK_REVIEWER_MODEL_ID` | Inference profile ID ของโมเดลผู้ตรวจ (ขั้นที่ 2 ข้อ 5) | แนะนำ |
+| `ENABLE_AGENTCORE` | `false` = ไม่สร้าง stack AgentCore ทีม AI ทำงานใน Lambda ที่กรุงเทพฯ แทน (เว้นว่าง = เปิด) | ไม่ |
 
 ### 6. Deploy ครั้งแรก
 GitHub → **Actions → Deploy Wangjai (AWS) → Run workflow** (ใช้เวลา ~10-20 นาที)
-workflow จะ: ทดสอบ → สร้างหน้าเว็บจาก `brand.config.json` → ทดสอบโครงสร้าง AWS → deploy 2 stack (`WangjaiEdge` ที่ us-east-1, `Wangjai` ที่กรุงเทพฯ)
+workflow จะ: ทดสอบ → สร้างหน้าเว็บจาก `brand.config.json` → ทดสอบโครงสร้าง AWS → deploy 3 stack (`WangjaiEdge` ที่ us-east-1, `Wangjai` ที่กรุงเทพฯ, `WangjaiAgents` ที่สิงคโปร์ ถ้าไม่ได้ปิด AgentCore)
 
 หลังเสร็จ เปิด AWS Console (ภูมิภาคกรุงเทพฯ) → **CloudFormation → Wangjai → Outputs** จะเห็น `SiteUrl`, `LineWebhookUrl`, `PaymentWebhookUrl`
 - ถ้าใส่ `ALERT_EMAIL` จะมีอีเมลจาก AWS ให้กด **Confirm subscription**
@@ -132,6 +138,44 @@ LINE Developers → channel (Messaging API):
 
 ---
 
+## ทีม AI ตรวจงานกันเอง (Agentic AI + Amazon Bedrock AgentCore)
+
+| เอเจนต์ | ทำอะไร | ทำอะไรไม่ได้ |
+| --- | --- | --- |
+| **ผู้ตอบแชต** (concierge) | คุยกับลูกค้า ใช้เครื่องมือตรวจคิว คิดราคา จอง เลื่อน ยกเลิก ส่ง QR | ข้ามกฎในโค้ด (ราคา ส่วนลด การอนุมัติ ฉุกเฉิน) |
+| **ผู้ตรวจ** (reviewer) | ตรวจ **ก่อน** จอง/เลื่อน/ยกเลิก/ส่ง QR/ผูกนัด ว่าตรงกับที่ลูกค้าพูดจริง และตรวจทุกคำตอบก่อนส่ง (ราคา วัน รหัสนัด ต้องตรงผลจากเครื่องมือ) ใช้โมเดลคนละตัว | เขียนข้อมูล (มีแต่เครื่องมืออ่าน) |
+| **ผู้ช่วยเจ้าของ** (owner brief) | หลังการ์ดอนุมัติ ส่งความเห็นสั้น ๆ: ความเสี่ยง ประวัติลูกค้า สิ่งที่ควรถามก่อนกดอนุมัติ | อนุมัติแทนเจ้าของ (เป็นแค่ความเห็น) |
+| **ผู้ตรวจย้อนหลัง** (auditor) | 02:30 อ่านแชตเมื่อวาน (ปิดเบอร์/อีเมล/เลขบัตรแล้ว) หาจุดที่ตอบผิด/ลืมถาม สรุปในรายงาน 07:00 เรื่องสำคัญแจ้ง LINE ทันที | เห็นชื่อหรือ LINE ID (ใช้รหัสแทน) |
+
+**คำตัดสินของผู้ตรวจ**
+- ก่อนทำรายการ: `pass` ทำต่อ / `confirm` ไม่ทำ ให้ผู้ตอบแชตถามลูกค้าให้ชัดก่อน / `hold` ไม่ทำ ส่งให้เจ้าของตรวจ (ถ้าเป็นการจองใหม่ จองไว้แต่ต้องรออนุมัติ และเหตุผลของผู้ตรวจขึ้นในการ์ด)
+- ก่อนส่งคำตอบ: `pass` ส่ง / `revise` ให้ผู้ตอบแชตแก้ 1 รอบแล้วตรวจอีกครั้ง / `block` ไม่ส่ง ลูกค้าได้ข้อความ "ขอเวลาตรวจสอบสักครู่ เจ้าหน้าที่จะตอบกลับ" และเจ้าของได้ข้อความที่ถูกกันไว้
+- **ผู้ตรวจล่ม/ช้าเกิน 25 วินาที/ตอบไม่เป็นรูปแบบ = ถือว่าไม่ผ่าน** (fail closed หมายถึง ระบบเลือกทางที่ปลอดภัยเมื่อไม่แน่ใจ) ไม่มีทางที่รายการเงินหรือการจองจะผ่านไปโดยไม่ถูกตรวจ
+- เปิด/ปิดแต่ละตัว: หลังบ้าน → ตั้งค่า → **ทีม AI ตรวจงานกันเอง** (มีผลภายใน 5 นาที)
+
+**AgentCore ใช้ส่วนไหนบ้าง** (stack `WangjaiAgents` สิงคโปร์)
+- **Runtime** (ที่รันเอเจนต์ แยกเครื่องต่อ session): 4 ตัว `wangjai_concierge`, `wangjai_reviewer`, `wangjai_owner_brief`, `wangjai_auditor` โค้ดชุดเดียวกัน (Strands Agents SDK)
+- **Gateway** (ประตูเครื่องมือแบบ MCP หมายถึง Model Context Protocol มาตรฐานให้ AI เรียกเครื่องมือ): เอเจนต์ละ 1 ประตู แต่ละตัวเห็นเฉพาะเครื่องมือของตัวเอง (ผู้ตรวจไม่มีเครื่องมือเขียน) + ประตู `owner-tools` แบบอ่านอย่างเดียวสำหรับ Amazon Quick (ล็อกอินด้วย OAuth ผ่าน Cognito)
+- **Policy** (กฎอนุญาต/ห้ามการเรียกเครื่องมือ เขียนด้วยภาษา Cedar): เปิดแบบ `LOG_ONLY` (บันทึกอย่างเดียว ยังไม่บล็อก) เพราะกฎจริงบังคับในโค้ดและ IAM อยู่แล้ว ถ้าจะเขียนกฎ Cedar ให้ทดสอบใน console ก่อนเปลี่ยนเป็น `ENFORCE`
+- **Memory** (ความจำระยะยาว): จำความต้องการของลูกค้าที่ให้ความยินยอมแล้ว เช่น ใช้รถเข็น โรงพยาบาลประจำ ผูกกับรหัสที่แปลงจาก LINE ID ลบเองใน 1 ปี
+- **Observability** (ดูการทำงานย้อนหลัง): CloudWatch → **GenAI Observability** ดู trace ทุกขั้นของเอเจนต์ (เปิด X-Ray Transaction Search ให้แล้ว)
+- **Evaluations** (ให้ AI ให้คะแนนคุณภาพบทสนทนาอัตโนมัติ): ปิดไว้ เปิดด้วย `-c agentCoreEvaluation=true` (ค่าใช้จ่ายเพิ่มตามจำนวน token)
+
+**สลับโหมด**
+- ทุก Lambda อ่านค่า `/wangjai/agentcore/config` (SSM Parameter Store สิงคโปร์) ถ้าไม่มี (ยังไม่ deploy หรือลบทิ้ง) ทีม AI จะทำงานใน Lambda ที่กรุงเทพฯ แทนอัตโนมัติ ผู้ตรวจยังทำงานเหมือนเดิม
+- ให้ผู้ตอบแชตกลับมารันใน Lambda (แต่ผู้ตรวจ/ผู้ช่วยเจ้าของ/ผู้ตรวจย้อนหลังยังอยู่บน AgentCore): ตั้ง environment variable `AGENTCORE_CONCIERGE=off` ที่ `LineAgentFn`
+- ปิดส่วนเสริมตอน deploy: `-c agentCoreMemory=false`, `-c agentCorePolicy=false`, `-c transactionSearch=false` (ถ้าบัญชีเปิด Transaction Search ไว้แล้ว deploy จะชน ให้ใส่ค่านี้)
+
+**ลูกค้าขอให้ลืมข้อมูลที่ AI จำไว้** (สิทธิ์ลบข้อมูลตาม PDPA): ใน CloudShell (ภูมิภาคสิงคโปร์)
+```bash
+# REF = "C" + 8 ตัวแรกของ sha256 ของ LINE userId (ดูได้ในบันทึกแชต หรือให้นักพัฒนาคำนวณ)
+MEM=$(aws bedrock-agentcore-control list-memories --query "memories[?starts_with(id,'wangjai_customers')].id" --output text)
+aws bedrock-agentcore list-memory-records --memory-id $MEM --namespace "/customers/$REF/" --query "memoryRecordSummaries[].memoryRecordId" --output text \
+  | tr '\t' '\n' | while read ID; do aws bedrock-agentcore delete-memory-record --memory-id $MEM --memory-record-id $ID; done
+```
+
+---
+
 ## เปลี่ยนชื่อแบรนด์ / LINE ID
 1. แก้ `wangjai/brand.config.json` (`brandTh`, `brandEn`, `lineId`, `lineUrl`, `website`, `ownerPhone`, `bookingPrefix`) แล้ว commit ขึ้น `main`
 2. Actions → Run workflow (หน้าเว็บ ข้อความบอท และ LINE ID ในหลังบ้านเปลี่ยนตาม)
@@ -143,7 +187,9 @@ LINE Developers → channel (Messaging API):
 - Lambda, API Gateway, DynamoDB, S3, CloudFront, Scheduler: ส่วนใหญ่อยู่ใน free tier หรือไม่ถึง $1/เดือน
 - WAF: ~$5/เดือน (WebACL) + $1 ต่อ rule ต่อเดือน (มี 5 rules) + $0.60 ต่อล้าน request → ประมาณ $10/เดือน เป็นค่าใช้จ่ายหลัก
 - Secrets Manager: $0.40 ต่อ secret ต่อเดือน × 4 = $1.60
-- Bedrock: คิดตามจำนวน token ของโมเดลที่เลือก (แชตจองหนึ่งครั้งใช้หลายรอบ) ดูราคาในหน้า Bedrock pricing ของโมเดลนั้น
+- Bedrock: คิดตามจำนวน token ของโมเดลที่เลือก (แชตจองหนึ่งครั้งใช้หลายรอบ) ดูราคาในหน้า Bedrock pricing ของโมเดลนั้น ผู้ตรวจเพิ่มการเรียกโมเดลประมาณ 1–3 ครั้งต่อข้อความ (เลือกโมเดลผู้ตรวจรุ่นเล็กเพื่อประหยัด)
+- AgentCore: Runtime คิดตาม CPU/หน่วยความจำที่ใช้จริงระหว่างทำงาน (รอโมเดลตอบไม่คิด CPU) Gateway คิดต่อการเรียกเครื่องมือ Memory คิดต่อเหตุการณ์ที่บันทึกและการค้น ช่วงเริ่มต้นคาดว่าไม่กี่ดอลลาร์ต่อเดือน ดูหน้า AgentCore pricing ก่อนเปิดจริง
+- Glue/Athena: ไม่กี่เซนต์ (คิดตามข้อมูลที่ query) / Amazon Quick: **ยังไม่ได้สมัคร** ไม่มีค่าใช้จ่ายจนกว่าจะเปิด (ดู QUICK-SETUP.md)
 - CloudWatch Logs เก็บ 30 วัน
 - Budgets แจ้งเตือนทางอีเมลเมื่อค่าใช้จ่ายจริงเกิน $20 และ $50 และเมื่อคาดว่าจะเกิน $50 ในเดือนนั้น
 
@@ -166,3 +212,5 @@ LINE Developers → channel (Messaging API):
 - สมมติว่า Bedrock (Converse + Guardrails) ใช้ได้ในกรุงเทพฯ ผ่าน cross-region inference profile ถ้าไม่ได้ ต้องย้ายส่วน Bedrock ไปภูมิภาคอื่น (เช่น Singapore) โดยตั้ง `BEDROCK_REGION` และสร้าง guardrail ในภูมิภาคนั้น
 - Guardrail (หัวข้อต้องห้าม/ตัวกรอง) อาจรองรับภาษาไทยได้ไม่เต็มที่ จึงมีกฎในโค้ดกันเรื่องฉุกเฉินและคำแนะนำทางการแพทย์ไว้อีกชั้น
 - Opn webhook: ระบบไม่เชื่อข้อความ webhook โดยตรง แต่ดึงสถานะ charge จาก Opn API ด้วย secret key ทุกครั้งก่อนบันทึกว่าชำระแล้ว
+- AgentCore ยังไม่ได้ทดสอบบน AWS จริง เขียนตามโครงสร้าง CloudFormation ใน aws-cdk-lib 2.278 และ SDK ทางการ ส่วนที่ยังไม่ได้ยืนยันกับเอกสาร: ชื่อสิทธิ์ IAM ที่ Gateway ใช้กับ Policy engine, ค่า `level` และรูปแบบคำสั่งของ Evaluator, ตัวแปรเปิด observability ของ Runtime แบบ Node.js, และ AgentCore/โมเดลที่เลือกมีครบในสิงคโปร์หรือไม่ ถ้า stack `WangjaiAgents` deploy ไม่ผ่าน ระบบหลักยังใช้ได้ (ทีม AI ย้ายไปทำงานใน Lambda เอง) ปิดส่วนที่มีปัญหาด้วย context flag แล้ว deploy ใหม่
+- ข้อมูลแชตส่งไปประมวลผลที่สิงคโปร์ (ข้ามพรมแดน) ระบุไว้ในนโยบายความเป็นส่วนตัวแล้ว ถ้าไม่ต้องการ ตั้ง `ENABLE_AGENTCORE=false`

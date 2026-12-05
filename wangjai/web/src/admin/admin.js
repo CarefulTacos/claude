@@ -733,6 +733,11 @@ async function settings() {
         <p class="small muted">การคืนเงินทุกครั้งต้องอนุมัติ (ไม่มีคืนเงินอัตโนมัติ) · การจองที่ต้องอนุมัติ: ลูกค้าใหม่ คำด้านล่าง ธุระ "อื่น ๆ" นอกพื้นที่ รับหลัง 18:00 กลับหลัง 20:00 แวะเกิน 3 จุด ไป 2 ท่าน และทุกการจองผ่านเว็บ</p>
         <label>คำที่ทำให้ต้องอนุมัติ (สุขภาพ/การเคลื่อนไหว) <span class="hint">คั่นด้วยจุลภาค</span><textarea name="risk_keywords" style="min-height:70px">${(s.risk_keywords || []).join(', ')}</textarea></label>
         <label>คำที่ถือว่าเป็นข้อร้องเรียน <span class="hint">คั่นด้วยจุลภาค</span><textarea name="complaint_keywords" style="min-height:70px">${(s.complaint_keywords || []).join(', ')}</textarea></label></fieldset>
+      <fieldset><legend>ทีม AI ตรวจงานกันเอง</legend>
+        <label class="check"><input type="checkbox" name="agents_reviewer_enabled" ${s.agents_reviewer_enabled !== false ? 'checked' : ''}> ผู้ตรวจ (AI) ตรวจก่อนจอง/ยกเลิก/ส่ง QR และก่อนส่งคำตอบให้ลูกค้า</label>
+        <label class="check"><input type="checkbox" name="agents_owner_brief_enabled" ${s.agents_owner_brief_enabled !== false ? 'checked' : ''}> ผู้ช่วยเจ้าของ (AI) ส่งความเห็นความเสี่ยงต่อท้ายการ์ดอนุมัติ</label>
+        <label class="check"><input type="checkbox" name="agents_audit_enabled" ${s.agents_audit_enabled !== false ? 'checked' : ''}> ผู้ตรวจย้อนหลัง (AI) อ่านแชตเมื่อวาน (ปิดเบอร์แล้ว) สรุปไว้ในรายงาน 07:00</label>
+        <p class="small muted">ถ้าผู้ตรวจตอบไม่ได้หรือไม่แน่ใจ ระบบจะพักเรื่องไว้ให้เจ้าของตรวจ (ไม่ทำต่อเอง) ปิดผู้ตรวจ = บอทตอบเร็วขึ้นแต่ไม่มีการตรวจซ้ำ</p></fieldset>
       <div class="savebar"><button class="btn" type="submit">บันทึกการตั้งค่า</button><span class="err" id="sf-err"></span></div>
     </form>`);
   $('#add-pkg').onclick = () => {

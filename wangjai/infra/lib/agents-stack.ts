@@ -141,7 +141,7 @@ export class AgentsStack extends Stack {
     const memory = props.memory === false ? null : new agentcore.CfnMemory(this, 'CustomerMemory', {
       name: `${name}_customers`, eventExpiryDuration: 30,
       description: 'Customer preferences remembered after consent (e.g. needs a wheelchair, preferred hospital). Keyed by a hashed LINE id.',
-      memoryStrategies: [{ userPreferenceMemoryStrategy: { name: 'preferences', namespaces: ['/customers/{actorId}/'] } }],
+      memoryStrategies: [{ userPreferenceMemoryStrategy: { name: 'preferences', namespaces: ['/customers/{actorId}/'], recordExpiryDurationDays: 365 } }],
     });
 
     // ---------- runtimes ----------
