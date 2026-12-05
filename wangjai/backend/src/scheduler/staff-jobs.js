@@ -13,6 +13,7 @@ import { notifyOwner } from '../lib/line.js';
 import { requestApproval } from '../lib/approvals.js';
 import { thaiDate, purposeLabel, baht, audit } from '../lib/bookings.js';
 import { staffAgent } from '../lib/staff.js';
+import { countMetric } from '../lib/agent-health.js';
 import { textProblems } from '../agent/staff.js';
 import { maskPii } from '../agent/team.js';
 import { briefBooking } from './agent-jobs.js';
@@ -86,6 +87,7 @@ export async function familyReport(deps, s, _nowMs, input = {}) {
       if (!sent.ok) await ownerCopy('ส่ง LINE ไม่สำเร็จ', r.text);
     } else {
       status = 'owner';
+      if (!r.failed && !r.needs_owner) await countMetric(deps.repo, 'coordinator.family_report.rejected');
       await ownerCopy(r.failed ? 'AI ไม่พร้อม' : r.needs_owner ? 'มีเรื่องที่เจ้าของควรรู้ก่อน' : [...problems, ...verdict.reasons].join(', ') || 'ผู้ตรวจไม่ผ่าน', r.text);
     }
   }
@@ -184,6 +186,7 @@ export async function marketing(deps, s, nowMs) {
     const v = problems.length ? { verdict: 'block', reasons: problems } : await staffAgent(deps, 'reviewer', 'check', { text: p.text, purpose: `โพสต์การตลาด (${p.channel})`, facts: stats });
     (v.verdict === 'pass' ? ok : held).push({ ...p, reasons: v.reasons });
   }
+  if (held.length) await countMetric(deps.repo, 'marketer.posts.rejected', nowMs, held.length);
   const label = { facebook: 'Facebook', instagram: 'Instagram', line_voom: 'LINE VOOM', winback: 'ชวนลูกค้าเก่า (ส่งเฉพาะคนที่ยินยอมรับข่าวสาร)' };
   const msgs = [`📣 ร่างโพสต์สัปดาห์นี้ ${ok.length} ชิ้น (ยังไม่ได้โพสต์ ตรวจแล้วโพสต์เอง)${held.length ? `\nผู้ตรวจตัดออก ${held.length} ชิ้น: ${held.map((p) => `${label[p.channel] || p.channel} (${p.reasons.join(', ') || 'ไม่ผ่าน'})`).join('; ')}` : ''}`,
     ...ok.slice(0, 4).map((p) => `【${label[p.channel] || p.channel}】\n${p.text}${p.image_idea ? `\n\n🖼 ไอเดียรูป: ${p.image_idea}` : ''}`)];

@@ -145,7 +145,7 @@ async function auditor(req) {
 
 export const ROLES = {
   concierge, reviewer, owner_brief: ownerBrief, auditor,
-  trainer: staffTask, coordinator: staffTask, recruiter: staffTask, bookkeeper: staffTask, marketer: staffTask,
+  trainer: staffTask, coordinator: staffTask, recruiter: staffTask, bookkeeper: staffTask, marketer: staffTask, manager: staffTask,
 };
 
 /** The request handler, exported for tests. Each runtime only serves its own role. */

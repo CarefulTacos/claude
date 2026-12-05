@@ -8,6 +8,7 @@ import { SSMClient, GetParameterCommand } from '@aws-sdk/client-ssm';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { BedrockAgentCoreClient, InvokeAgentRuntimeCommand } from '@aws-sdk/client-bedrock-agentcore';
 import { directAgents } from '../agent/team.js';
+import { instrumentAgents } from '../lib/agent-health.js';
 import { agentCoreBrain } from '../agentcore/brain.js';
 import { agentCoreAgents, runtimeInvoker, loadAgentCoreConfig } from '../agentcore/client.js';
 import { dynamoRepo } from '../repo/dynamo.js';
@@ -40,18 +41,19 @@ export function awsDeps() {
       : null;
     const invoke = ac ? runtimeInvoker(new BedrockAgentCoreClient({ region: ac.region || env.AGENTCORE_REGION }), InvokeAgentRuntimeCommand) : null;
     const direct = env.BEDROCK_MODEL_ID ? directAgents({ bedrock, brand, modelId: env.BEDROCK_MODEL_ID, reviewerModelId: env.BEDROCK_REVIEWER_MODEL_ID, guardrail }) : null;
-    const agents = ac ? agentCoreAgents({ invoke, arns: ac }) : direct;
+    const repo = dynamoRepo(doc, env.TABLE_NAME, { prefix: brand.bookingPrefix });
+    // Every agent call is counted for the manager agent (lib/agent-health.js).
+    const agents = instrumentAgents(ac ? agentCoreAgents({ invoke, arns: ac }) : direct, repo);
+    const slipReader = direct ? instrumentAgents(direct, repo) : null;
     const s3 = env.ANALYTICS_BUCKET ? new S3Client(env.ANALYTICS_REGION ? { region: env.ANALYTICS_REGION } : {}) : null;
     return {
-    env, brand, secrets, agents,
+    env, brand, secrets, agents, repo,
     ...(ac && env.AGENTCORE_CONCIERGE !== 'off' ? { brain: agentCoreBrain({ invoke, arn: ac.concierge }) } : {}),
-    /** Owner brief runs in the scheduler Lambda, asynchronously, so the approval card is never delayed. */
     // Payment slip images are read in this region only (never sent to AgentCore, never stored).
-    ...(direct ? { readSlip: (image) => direct.staff('bookkeeper', 'slip', { image }) } : {}),
+    ...(slipReader ? { readSlip: (image) => slipReader.staff('bookkeeper', 'slip', { image }) } : {}),
     /** Background jobs (owner brief, family report, applicant screening) run in the scheduler Lambda, asynchronously. */
     ...(queueJob ? { queueJob, queueOwnerBrief: (approvalId) => queueJob('owner-brief', { approvalId }) } : {}),
     ...(s3 ? { analytics: { put: (key, body) => s3.send(new PutObjectCommand({ Bucket: env.ANALYTICS_BUCKET, Key: `${env.ANALYTICS_PREFIX || 'wangjai'}/${key}`, Body: body, ContentType: 'application/x-ndjson', ServerSideEncryption: 'AES256' })) } } : {}),
-    repo: dynamoRepo(doc, env.TABLE_NAME, { prefix: brand.bookingPrefix }),
     line: lineClient({ getToken: async () => (await secrets.line()).CHANNEL_ACCESS_TOKEN }),
     providers: makeProviders({ secrets }),
     bedrock,

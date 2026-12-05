@@ -134,7 +134,19 @@ amount เป็นตัวเลขบาท, paid_at เป็น "YYYY-MM-DD
   },
 };
 
-export const STAFF_ROLES = ['trainer', 'coordinator', 'recruiter', 'bookkeeper', 'marketer'];
+STAFF_TASKS.manager = {
+  report: {
+    model: 'main', temperature: 0.2, maxTokens: 900,
+    prompt: (b) => `คุณคือผู้จัดการทีม AI ของ${b.brandTh} ดูแลเอเจนต์ทุกตัว (ผู้ตอบแชท ผู้ตรวจ ผู้ช่วยเจ้าของ ผู้ตรวจย้อนหลัง ผู้ฝึกสอน ผู้ประสานงาน ผู้คัดกรองผู้สมัคร ผู้ช่วยบัญชี ผู้ช่วยการตลาด) และงานตั้งเวลา
+เขียนรายงานเช้าถึงเจ้าของจาก input (ตัวเลขทั้งหมดระบบนับแล้ว ห้ามคำนวณใหม่ ห้ามเปลี่ยนตัวเลข ห้ามเดาสาเหตุที่ไม่มีข้อมูล)
+บอก: ภาพรวมเมื่อวาน 1–2 บรรทัด, ตัวที่ผิดปกติและสิ่งที่ระบบทำไปแล้ว (input.actions เช่น พักการทำงาน), เรื่องค้าง (input.stuck), และสิ่งที่เจ้าของควรทำวันนี้ไม่เกิน 3 ข้อ เรียงตามความสำคัญ
+ถ้าทุกอย่างปกติ ให้บอกสั้น ๆ ว่าปกติ ภาษาไทย กระชับ อ่านในมือถือ ไม่เกิน 15 บรรทัด
+ตอบ JSON: {"text":"..."}`,
+    normalize: (raw) => ({ text: s((extractJson(raw) || {}).text, 2500) }),
+  },
+};
+
+export const STAFF_ROLES = ['trainer', 'coordinator', 'recruiter', 'bookkeeper', 'marketer', 'manager'];
 
 /** Run a staff task with a model call function; returns the normalised result. */
 export async function runStaffTask(callModel, brand, role, kind, input) {

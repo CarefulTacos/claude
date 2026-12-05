@@ -412,6 +412,10 @@ export async function putSettings({ request, repo, brand }) {
   const current = await loadSettings(repo, brand);
   const { errors, value } = validateSettings(body, current);
   if (Object.keys(errors).length) return fail(400, 'กรุณาตรวจสอบค่าที่กรอก', { errors });
+  // The owner turned an agent the manager had paused back on: remember it so the manager waits 24 h before pausing again.
+  const paused = { ...(value.agents_paused || {}) };
+  for (const [flag, p] of Object.entries(paused)) if (current[flag] === false && value[flag] === true && !p.cleared_at) paused[flag] = { ...p, cleared_at: nowIso() };
+  value.agents_paused = paused;
   await saveSettings(repo, value, brand);
   await audit(repo, 'admin', null, 'settings', 'แก้ไขการตั้งค่า');
   return json({ ok: true, settings: value });
