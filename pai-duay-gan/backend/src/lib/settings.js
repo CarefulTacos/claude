@@ -3,17 +3,34 @@ import { DEFAULT_SETTINGS } from '../../../web/src/shared/pricing.js';
 /** Settings that only the backend / LINE agent uses (added for the AWS version). */
 export const BACKEND_DEFAULTS = Object.freeze({
   payment_provider: 'static_promptpay', // 'opn' = Opn Payments PromptPay (auto-confirmed), 'static_promptpay' = owner marks paid
-  auto_refund_limit: 1500,              // refunds up to this amount (baht) are executed automatically via the provider
-  owner_line_user_id: '',               // LINE userId (U...) of the owner: handoffs + 07:00 digest
+  // Retired: every refund now needs owner approval. Kept at 0 so old saved settings cannot re-enable it.
+  auto_refund_limit: 0,
+  owner_line_user_ids: [],              // LINE userIds (U...) of the owner(s): approvals (postback buttons), handoffs, 07:00 digest
   bot_enabled: true,                    // LINE agent answers automatically
   reschedule_min_hours: 24,             // the bot reschedules on its own only if pickup is more than this many hours away
+  // Health/mobility words that send a booking to the owner for approval (matched as substrings, case-insensitive).
+  risk_keywords: ['ออกซิเจน', 'oxygen', 'เพิ่งผ่าตัด', 'หลังผ่าตัด', 'หกล้มบ่อย', 'ล้มบ่อย', 'ติดเตียง', 'สมองเสื่อม', 'อัลไซเมอร์', 'alzheimer', 'dementia',
+    'หลงลืมรุนแรง', 'หลงทาง', 'ต้องยก', 'ต้องอุ้ม', 'สายให้อาหาร', 'ให้อาหารทางสาย', 'ฟอกไต', 'ล้างไต', 'ชัก'],
+  // Words that mean a complaint: the bot stops, tells the customer the owner will call, and stays silent.
+  complaint_keywords: ['ร้องเรียน', 'ไม่พอใจ', 'แย่', 'ผิดหวัง', 'โกง', 'ขอคืนเงิน', 'ฟ้อง', 'จะรีวิว', 'รีวิวแย่', 'รีวิวไม่ดี', 'ประจาน', 'สคบ'],
+  complaint_silence_hours: 12,          // bot stays silent for that LINE user while the owner handles the complaint
 });
+
+/** Owner LINE userIds (list setting, plus the single-id setting from the first AWS version). */
+export function ownerIds(settings) {
+  const list = Array.isArray(settings.owner_line_user_ids) ? settings.owner_line_user_ids : [];
+  return [...new Set([...list, settings.owner_line_user_id].filter((x) => typeof x === 'string' && /^U[0-9a-f]{32}$/.test(x)))];
+}
+const wordList = (v) => (Array.isArray(v) ? v : String(v ?? '').split(/[,\n]/)).map((x) => String(x).trim()).filter(Boolean).slice(0, 100);
 
 export const PAYMENT_PROVIDERS = ['static_promptpay', 'opn'];
 
 export async function loadSettings(repo, brand) {
   const saved = (await repo.getSettings()) || {};
-  const s = { ...structuredClone(DEFAULT_SETTINGS), ...BACKEND_DEFAULTS, ...saved };
+  const s = { ...structuredClone(DEFAULT_SETTINGS), ...structuredClone(BACKEND_DEFAULTS), ...saved };
+  s.auto_refund_limit = 0;
+  if (s.owner_line_user_id && !s.owner_line_user_ids.length) s.owner_line_user_ids = [s.owner_line_user_id];
+  delete s.owner_line_user_id;
   if (!s.line_id && brand) s.line_id = brand.lineId;
   return s;
 }
@@ -40,20 +57,28 @@ export function validateSettings(input, current) {
     ot_block_min: [5, 240], ot_customer: [0, 100000], ot_assistant: [0, 100000],
     surcharge_customer: [0, 100000], surcharge_assistant: [0, 100000], second_person_surcharge_percent: [0, 200], evening_surcharge: [0, 100000], max_per_day: [1, 50],
     lead_days: [0, 60], promo_percent: [0, 100], promo_remaining: [0, 100000], payment_hours: [1, 240], pdpa_days: [30, 3650],
-    auto_refund_limit: [0, 100000], reschedule_min_hours: [0, 240],
+    reschedule_min_hours: [0, 240], complaint_silence_hours: [1, 168],
   };
   for (const [k, [lo, hi]] of Object.entries(numFields)) {
     if (input[k] === undefined) continue;
     const n = int(input[k], lo, hi);
     if (n === null) e[k] = `ต้องเป็นจำนวนเต็ม ${lo}-${hi}`; else v[k] = n;
   }
-  for (const k of ['promptpay_id', 'line_id', 'owner_phone', 'confirm_within', 'owner_line_user_id']) {
+  for (const k of ['promptpay_id', 'line_id', 'owner_phone', 'confirm_within']) {
     if (input[k] === undefined) continue;
     const s = String(input[k] ?? '').trim();
     if (s.length > 100) e[k] = 'ยาวเกินไป'; else v[k] = s;
   }
   if (v.promptpay_id && !/^[\d-]{10,20}$/.test(v.promptpay_id)) e.promptpay_id = 'ใส่เบอร์มือถือหรือเลขประจำตัว 13 หลัก';
-  if (v.owner_line_user_id && !/^U[0-9a-f]{32}$/.test(v.owner_line_user_id)) e.owner_line_user_id = 'LINE userId ขึ้นต้นด้วย U ตามด้วย 32 ตัวอักษร';
+  if (input.owner_line_user_ids !== undefined) {
+    const ids = wordList(input.owner_line_user_ids);
+    if (ids.some((x) => !/^U[0-9a-f]{32}$/.test(x))) e.owner_line_user_ids = 'LINE userId ขึ้นต้นด้วย U ตามด้วย 32 ตัวอักษร (คั่นหลายคนด้วยจุลภาค)';
+    else if (ids.length > 5) e.owner_line_user_ids = 'ไม่เกิน 5 คน';
+    else v.owner_line_user_ids = ids;
+  }
+  for (const k of ['risk_keywords', 'complaint_keywords']) if (input[k] !== undefined) v[k] = wordList(input[k]).map((x) => x.slice(0, 40));
+  delete v.owner_line_user_id;
+  v.auto_refund_limit = 0;
   if (input.payment_provider !== undefined) {
     if (!PAYMENT_PROVIDERS.includes(input.payment_provider)) e.payment_provider = 'เลือก static_promptpay หรือ opn'; else v.payment_provider = input.payment_provider;
   }

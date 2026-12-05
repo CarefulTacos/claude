@@ -3,6 +3,7 @@ import { loadSettings } from '../lib/settings.js';
 import { notifyOwner } from '../lib/line.js';
 import { requestUpfrontPayment } from '../lib/ops.js';
 import { MAX_TURNS } from '../repo/contract.js';
+import { isComplaint, openComplaint, TEXT } from '../lib/approvals.js';
 import { TOOL_SPECS, runTool } from './tools.js';
 import { systemPrompt } from './prompt.js';
 import {
@@ -36,6 +37,20 @@ export async function handleText(deps, { userId, text, displayName = '' }) {
     await remember(deps, userId, conv, text, EMERGENCY_REPLY);
     return { messages: [EMERGENCY_REPLY], path: 'emergency' };
   }
+  // (5) Complaint handling: while the owner handles this customer the bot stays silent
+  // (emergencies above still get the 1669 reply).
+  const until = conv.state.owner_handling_until;
+  if (until && Date.parse(until) > Date.now()) {
+    conv.turns.push({ role: 'user', text: String(text).slice(0, 2000) });
+    conv.turns = conv.turns.slice(-MAX_TURNS);
+    await deps.repo.saveConversation(userId, conv);
+    return { messages: [], path: 'owner_handling' };
+  }
+  if (isComplaint(text, settings)) {
+    await openComplaint(deps, settings, conv, { userId, text, reason: 'ข้อความมีคำที่เข้าข่ายร้องเรียน/ไม่พอใจ' });
+    await remember(deps, userId, conv, text, TEXT.COMPLAINT);
+    return { messages: [TEXT.COMPLAINT], path: 'complaint' };
+  }
   // (2) Medical advice: fixed refusal, the model is not called.
   if (isMedicalAdviceRequest(text)) {
     await remember(deps, userId, conv, text, MEDICAL_REFUSAL);
@@ -55,7 +70,7 @@ export async function handleText(deps, { userId, text, displayName = '' }) {
     userContent += '\n[ระบบ: ผู้ใช้ให้ความยินยอมครบแล้ว ถามข้อมูลสุขภาพได้]';
   }
 
-  const t = { deps, settings, userId, displayName, userText: text, state: conv.state, effects: { messages: [], paymentIds: [], bookingsCreated: [], consentText: null } };
+  const t = { deps, settings, userId, displayName, userText: text, state: conv.state, effects: { messages: [], paymentIds: [], bookingsCreated: [], consentText: null, holdText: null, complaint: null } };
   const messages = conv.turns.map((x) => ({ role: x.role, content: [{ text: x.text }] }));
   messages.push({ role: 'user', content: [{ text: userContent }] });
   const guardrailId = deps.env.BEDROCK_GUARDRAIL_ID;
@@ -96,6 +111,13 @@ export async function handleText(deps, { userId, text, displayName = '' }) {
     path = 'error';
   }
 
+  // flag_complaint from the model: same fixed path as the keyword rule.
+  if (t.effects.complaint) {
+    await openComplaint(deps, settings, conv, { userId, text, reason: `บอทประเมินว่าเป็นข้อร้องเรียน: ${t.effects.complaint}` });
+    await remember(deps, userId, conv, text, TEXT.COMPLAINT);
+    return { messages: [TEXT.COMPLAINT], path: 'complaint', effects: t.effects };
+  }
+
   // (2b) Output check: anything that reads like medical advice is replaced.
   if (looksLikeMedicalAdvice(reply)) { reply = MEDICAL_REFUSAL; path = 'medical_output_blocked'; }
 
@@ -110,7 +132,7 @@ export async function handleText(deps, { userId, text, displayName = '' }) {
     }
   }
 
-  const out = [reply + (t.effects.consentText ? '\n\n' + t.effects.consentText : '')];
+  const out = [reply + (t.effects.holdText ? '\n\n' + t.effects.holdText : '') + (t.effects.consentText ? '\n\n' + t.effects.consentText : '')];
   out.push(...t.effects.messages);
   await remember(deps, userId, conv, text, out[0]);
   return { messages: out.slice(0, 5), path, effects: t.effects };

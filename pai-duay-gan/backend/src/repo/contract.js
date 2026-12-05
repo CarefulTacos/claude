@@ -19,6 +19,8 @@
 // payments      createPayment(p) -> p (id), getPayment(id), updatePayment(id, set, expect) -> p|null,
 //               findPaymentByRef(providerRef), listPaymentsForBooking(bookingId)
 // refunds       createRefund(r) -> r (id), updateRefund(id, set) -> r, listRefunds({ status })
+// approvals     createApproval(a) -> a (id APR-…), getApproval(id), updateApproval(id, set, expect) -> a|null,
+//               listApprovals({ status, bookingId }) -> oldest first
 // idempotency   onceOnly(key, ttlSec) -> true the first time a key is seen
 
 export const CONVERSATION_TTL_DAYS = 30;

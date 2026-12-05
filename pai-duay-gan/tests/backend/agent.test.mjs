@@ -7,21 +7,23 @@ import { say, useTool } from '../../backend/src/agent/bedrock.js';
 import { LINE_CONSENT_VERSION } from '../../backend/src/agent/policy.js';
 import { loadSettings } from '../../backend/src/lib/settings.js';
 import { bkkToday, addDays } from '../../web/src/shared/booking-rules.js';
-import { makeDeps, ME, OTHER, OWNER, pushesTo, textOf, rowFor, addAssistant, bkkIn } from './helpers/deps.mjs';
+import { makeDeps, ME, OTHER, OWNER, pushesTo, textOf, rowFor, addAssistant, bkkIn, seedRepeat, giveConsent, flexOf } from './helpers/deps.mjs';
+import { TEXT, decideApproval } from '../../backend/src/lib/approvals.js';
+import { processEvents } from '../../backend/src/agent/webhook.js';
 
 const D = addDays(bkkToday(), 5);
 const bookingArgs = (over = {}) => ({
   booker_name: 'สมชาย ใจดี', booker_phone: '081-234-5678', relationship: 'ลูก', elder_name: 'แม่สมศรี', elder_age: 78,
   mobility: 'ไม้เท้า', communication: 'ปกติ', health_notes: 'ความดันสูง', emergency_phone: '0899999999',
   date: D, start_time: '09:00', pickup_address: '12 ซอยสุขุมวิท 50', district: 'คลองเตย', purpose: 'พบแพทย์/ตรวจสุขภาพ',
-  destination: 'รพ.กล้วยน้ำไท', fasting: 'no', package_key: 'half', ...over,
+  destination: 'รพ.กล้วยน้ำไท', destination_in_bangkok: true, fasting: 'no', package_key: 'half', ...over,
 });
 const lastToolResult = (call) => {
   const last = call.messages[call.messages.length - 1];
   return last.content.find((c) => c.toolResult).toolResult;
 };
 
-test('full booking conversation → consent, booking confirmed, assistant assigned, payment QR sent', async () => {
+test('first-time customer: consent → booking HELD (no QR) → owner approves in LINE → confirmed, assistant, QR', async () => {
   const deps = await makeDeps({ responses: [
     useTool('check_availability', { date: D }),
     useTool('quote_price', { package_key: 'half', district: 'คลองเตย' }),
@@ -29,47 +31,80 @@ test('full booking conversation → consent, booking confirmed, assistant assign
     say('วันนั้นว่างค่ะ ครึ่งวัน 1,490 บาท ก่อนกรอกข้อมูลรบกวนอ่านข้อความยินยอมด้านล่างค่ะ'),
     say('ขอบคุณค่ะ ขอชื่อผู้จอง เบอร์โทร และข้อมูลสุขภาพที่ผู้ช่วยควรรู้ค่ะ'),
     useTool('create_booking', bookingArgs()),
-    (input) => useTool('create_payment', { code: lastToolResult(input).content[0].json.booking.code }),
-    say('จองเรียบร้อยค่ะ ส่ง QR ชำระเงินให้แล้ว'),
+    (input) => useTool('create_payment', { code: lastToolResult(input).content[0].json.booking.code }), // model tries to charge anyway
+    say('รับคำขอแล้วค่ะ'),
   ] });
   const fon = await addAssistant(deps.repo);
 
   let r = await handleText(deps, { userId: ME, text: `อยากจองพาแม่ไปโรงพยาบาลวันที่ ${D}` });
   assert.equal(r.path, 'model');
   assert.match(r.messages[0], /ยินยอม/, 'consent text appended by code');
-  assert.match(r.messages[0], /ข้อมูลสุขภาพ/);
   const call0 = deps.bedrock.calls[0];
   assert.equal(call0.modelId, 'test-inference-profile');
   assert.deepEqual(call0.guardrailConfig, { guardrailIdentifier: 'gr-test', guardrailVersion: '1', trace: 'disabled' });
-  assert.ok(call0.toolConfig.tools.some((t) => t.toolSpec.name === 'create_booking'));
+  assert.ok(call0.toolConfig.tools.some((t) => t.toolSpec.name === 'flag_complaint'));
   assert.equal(lastToolResult(deps.bedrock.calls[1]).content[0].json.available, true);
   assert.equal(lastToolResult(deps.bedrock.calls[2]).content[0].json.total, 1490);
 
   r = await handleText(deps, { userId: ME, text: 'ยินยอมค่ะ' });
-  const consentCall = deps.bedrock.calls[4];
-  assert.match(consentCall.messages.at(-1).content[0].text, /ผู้ใช้ให้ความยินยอมครบแล้ว/);
-  assert.equal(consentCall.messages.length, 3, 'previous turn remembered (user, assistant, user)');
+  assert.match(deps.bedrock.calls[4].messages.at(-1).content[0].text, /ผู้ใช้ให้ความยินยอมครบแล้ว/);
 
-  r = await handleText(deps, { userId: ME, text: 'สมชาย 0812345678 แม่ชื่อสมศรี 78 ปี ใช้ไม้เท้า ความดันสูง' });
-  const [b] = await deps.repo.listBookingsByLineUser(ME);
-  assert.ok(b, 'booking created and linked to this LINE user');
-  assert.equal(b.status, 'confirmed');
-  assert.equal(b.channel, 'line');
-  assert.equal(b.booker_phone, '0812345678');
+  r = await handleText(deps, { userId: ME, text: 'สมชาย 0812345678 แม่ชื่อสมศรี 78 ปี ใช้ไม้เท้า ความดันสูง ไปรพ.ในกรุงเทพ' });
+  const created = lastToolResult(deps.bedrock.calls[6]).content[0].json;
+  assert.equal(created.status, 'held');
+  const pay = lastToolResult(deps.bedrock.calls[7]).content[0].json;
+  assert.equal(pay.error, 'awaiting_approval', 'model cannot get a QR for a held booking');
+  let [b] = await deps.repo.listBookingsByLineUser(ME);
+  assert.equal(b.status, 'new');
+  assert.equal(b.assistant_id, null, 'no assignment before approval');
+  assert.equal((await deps.repo.listPaymentsForBooking(b.id)).length, 0, 'no payment before approval');
+  assert.ok(r.messages[0].includes(TEXT.HOLD), 'fixed hold text shown to the customer');
+  assert.ok(!r.messages.some((m) => m.type === 'image'));
   assert.equal(b.consent_version, LINE_CONSENT_VERSION);
-  assert.match(b.consent_text, /ข้อมูลสุขภาพ/);
-  assert.equal(b.assistant_id, fon.id, 'auto-assigned');
+  const [apr] = await deps.repo.listApprovals({ status: 'pending' });
+  assert.equal(apr.type, 'booking');
+  assert.equal(apr.booking_code, b.code);
+  assert.deepEqual(apr.reasons, ['ลูกค้าใหม่ (จองครั้งแรก)']);
+  const card = flexOf(pushesTo(deps, OWNER).flatMap((m) => m.messages))[0];
+  const buttons = card.contents.footer.contents.map((x) => x.action);
+  assert.deepEqual(buttons.map((x) => [x.label, x.data]), [['อนุมัติ', `apr=${apr.id}&d=approve`], ['ไม่อนุมัติ', `apr=${apr.id}&d=reject`]]);
+
+  // owner taps "อนุมัติ" in LINE
+  const before = deps.line.sent.length;
+  const res = await processEvents(deps, [{ type: 'postback', webhookEventId: 'pb1', replyToken: 'rt', source: { type: 'user', userId: OWNER }, postback: { data: buttons[0].data } }]);
+  assert.equal(res[0].status, 'approved');
+  b = await deps.repo.getBooking(b.id);
+  assert.equal(b.status, 'confirmed');
+  assert.equal(b.assistant_id, fon.id, 'auto-assigned after approval');
   assert.ok(b.payment_due_at, 'payment deadline started');
   const [p] = await deps.repo.listPaymentsForBooking(b.id);
   assert.equal(p.amount, 1490);
-  assert.equal(p.status, 'pending');
-  assert.equal(p.provider, 'static_promptpay');
-  assert.match(p.emv_payload, /^000201010212/);
-  const img = r.messages.find((m) => m.type === 'image');
-  assert.ok(img && img.originalContentUrl.startsWith(`https://wangjai.example/api/pay/${p.id}/qr.png?t=`), 'QR image sent');
-  assert.match(textOf(r.messages), /pay\.html\?p=PAY-/);
+  const toCustomer = deps.line.sent.slice(before).filter((m) => m.to === ME).flatMap((m) => m.messages);
+  assert.match(textOf(toCustomer), /ยืนยันคิวได้ค่ะ/);
+  assert.ok(toCustomer.some((m) => m.type === 'image' && m.originalContentUrl.startsWith(`https://wangjai.example/api/pay/${p.id}/qr.png?t=`)), 'QR sent after approval');
+  assert.match(textOf(deps.line.sent.slice(before).filter((m) => m.kind === 'reply').flatMap((m) => m.messages)), /บันทึกแล้ว: อนุมัติแล้ว/);
+  const audit = await deps.repo.listAudit(b.id);
+  assert.ok(audit.some((x) => x.action === 'approval' && /อนุมัติแล้ว โดย owner-line/.test(x.detail)));
+});
+
+test('repeat customer with no flags → fully automatic: confirmed, assigned, QR sent', async () => {
+  const deps = await makeDeps({ responses: [
+    useTool('create_booking', bookingArgs({ destination_in_bangkok: true })),
+    (input) => useTool('create_payment', { code: lastToolResult(input).content[0].json.booking.code }),
+    say('จองเรียบร้อยค่ะ ส่ง QR ชำระเงินให้แล้ว'),
+  ] });
+  await seedRepeat(deps.repo, { booker_phone: '0812345678' });
+  await giveConsent(deps.repo, ME);
+  const fon = await addAssistant(deps.repo);
+  const r = await handleText(deps, { userId: ME, text: 'จองแบบเดิมค่ะ' });
+  const [b] = await deps.repo.listBookingsByLineUser(ME);
+  assert.equal(b.status, 'confirmed');
+  assert.equal(b.assistant_id, fon.id);
+  assert.equal((await deps.repo.listApprovals()).length, 0);
+  assert.ok(r.messages.some((m) => m.type === 'image'), 'QR sent');
   assert.match(textOf(r.messages), /1,490 บาท/);
-  assert.match(textOf(pushesTo(deps, OWNER).flatMap((m) => m.messages)), /จองผ่าน LINE WJ-0001/, 'owner informed');
+  assert.doesNotMatch(r.messages[0], /รอเจ้าหน้าที่ยืนยัน/);
+  assert.match(textOf(pushesTo(deps, OWNER).flatMap((m) => m.messages)), /จองผ่าน LINE WJ-0002/, 'owner informed');
 });
 
 test('create_booking before consent is refused by code', async () => {
@@ -97,12 +132,12 @@ async function paidBookingWithin24h(deps, { pkg = 'half', price = 1490, pay = 75
   return { b, p };
 }
 
-test('cancel within 24h → 50% refund, needs explicit confirmation, auto-refund under the limit', async () => {
+test('cancel within 24h → 50% refund computed, explicit confirmation, refund HELD until the owner approves', async () => {
   const deps = await makeDeps({ responses: [
     useTool('cancel_booking', { code: 'WJ-0001', confirm: true }), // model tries to skip the preview
     say('ยกเลิกตอนนี้จะได้คืน 745 บาท พิมพ์ "ยืนยันยกเลิก" ถ้าต้องการค่ะ'),
     useTool('cancel_booking', { code: 'WJ-0001', confirm: true }),
-    say('ยกเลิกแล้วค่ะ คืนเงิน 745 บาทอัตโนมัติ'),
+    say('ยกเลิกแล้วค่ะ ยอดคืนรออนุมัติ'),
   ] });
   await paidBookingWithin24h(deps);
   await handleText(deps, { userId: ME, text: 'ขอยกเลิก WJ-0001' });
@@ -115,31 +150,57 @@ test('cancel within 24h → 50% refund, needs explicit confirmation, auto-refund
   const done = lastToolResult(deps.bedrock.calls[3]).content[0].json;
   assert.equal(done.cancelled, true);
   assert.equal(done.refund, 745);
-  assert.equal(done.refund_status, 'refunded_automatically');
-  const b = await deps.repo.getBooking(1);
+  assert.equal(done.refund_status, 'awaiting_owner_approval');
+  let b = await deps.repo.getBooking(1);
   assert.equal(b.status, 'cancelled');
-  assert.equal(b.cancelled_by, 'customer');
-  assert.equal(b.refund_paid, 745);
-  assert.deepEqual(deps.providers.opn.refunds, [{ provider_ref: 'chrg_test_paid', amount: 745 }]);
+  assert.equal(b.refund_paid, 0);
+  assert.deepEqual(deps.providers.opn.refunds, [], 'nothing refunded before approval');
   const [ref] = await deps.repo.listRefunds();
-  assert.equal(ref.status, 'auto_done');
+  assert.equal(ref.status, 'pending_approval');
+  const [apr] = await deps.repo.listApprovals({ status: 'pending' });
+  assert.equal(apr.type, 'refund');
+  assert.equal(apr.refund_id, ref.id);
+  assert.equal(flexOf(pushesTo(deps, OWNER).flatMap((m) => m.messages)).length, 1, 'owner got an approve/reject card');
+
+  const r1 = await decideApproval(deps, apr.id, { decision: 'approve', by: 'admin' });
+  assert.equal(r1.already, false);
+  assert.deepEqual(deps.providers.opn.refunds, [{ provider_ref: 'chrg_test_paid', amount: 745 }]);
+  assert.equal((await deps.repo.listRefunds())[0].status, 'refunded');
+  b = await deps.repo.getBooking(1);
+  assert.equal(b.refund_paid, 745);
+  // second approval (double tap / second owner) changes nothing
+  const r2 = await decideApproval(deps, apr.id, { decision: 'approve', by: 'owner-line:x' });
+  assert.equal(r2.already, true);
+  assert.equal(deps.providers.opn.refunds.length, 1);
+  assert.match(textOf(pushesTo(deps, ME).flatMap((m) => m.messages)), /คืนเงิน 745 บาท/);
 });
 
-test('refund above auto_refund_limit is queued for the owner, not executed', async () => {
-  const deps = await makeDeps({ settings: { auto_refund_limit: 500 }, responses: [
+test('refund rejected by the owner → nothing paid back, customer told the owner will call', async () => {
+  const deps = await makeDeps({ responses: [
     useTool('cancel_booking', { code: 'WJ-0001' }), say('คืน 745 บาท ยืนยันไหมคะ'),
     useTool('cancel_booking', { code: 'WJ-0001', confirm: true }), say('ยกเลิกแล้วค่ะ'),
   ] });
   await paidBookingWithin24h(deps);
   await handleText(deps, { userId: ME, text: 'ยกเลิก WJ-0001' });
   await handleText(deps, { userId: ME, text: 'ยืนยัน' });
-  const res = lastToolResult(deps.bedrock.calls[3]).content[0].json;
-  assert.equal(res.refund_status, 'queued_for_owner');
+  const [apr] = await deps.repo.listApprovals({ status: 'pending' });
+  await decideApproval(deps, apr.id, { decision: 'reject', by: 'admin', note: 'คุยกับลูกค้าก่อน' });
   assert.deepEqual(deps.providers.opn.refunds, []);
-  const [ref] = await deps.repo.listRefunds({ status: 'pending_owner' });
-  assert.equal(ref.amount, 745);
-  assert.match(ref.note, /เกินวงเงิน/);
-  assert.match(textOf(pushesTo(deps, OWNER).flatMap((m) => m.messages)), /รอคืนเงิน WJ-0001 745/);
+  assert.equal((await deps.repo.listRefunds())[0].status, 'rejected');
+  assert.match(textOf(pushesTo(deps, ME).flatMap((m) => m.messages)), /เจ้าหน้าที่จะติดต่อกลับ/);
+});
+
+test('static PromptPay refund: approval moves it to "รอโอนคืน" for the owner to transfer', async () => {
+  const deps = await makeDeps();
+  const t = bkkIn(60);
+  const b = await deps.repo.createBooking(rowFor({ date: t.date, start_time: t.time, status: 'paid', received_service: 1490, line_user_id: ME }));
+  await deps.repo.createPayment({ booking_id: b.id, code: b.code, kind: 'upfront', amount: 1490, provider: 'static_promptpay', status: 'paid', provider_ref: null, created_at: new Date().toISOString(), token: 'x' });
+  const { cancelWithPolicy } = await import('../../backend/src/lib/ops.js');
+  const r = await cancelWithPolicy(deps, b, await loadSettings(deps.repo, deps.brand), { by: 'customer' });
+  assert.equal(r.refund.amount, 1490, '>24h → 100%');
+  const [apr] = await deps.repo.listApprovals({ status: 'pending' });
+  await decideApproval(deps, apr.id, { decision: 'approve', by: 'admin' });
+  assert.equal((await deps.repo.listRefunds())[0].status, 'to_transfer');
 });
 
 test("another user's booking is refused (read, cancel, reschedule, pay)", async () => {
@@ -183,15 +244,14 @@ test('medical-advice request → refusal without the model; model output that gi
 
 test('promo misuse: no free-form discount; only the configured launch promo', async () => {
   const deps = await makeDeps({ responses: [
-    useTool('create_booking', bookingArgs({ discount_pct: 50, use_launch_promo: false })), say('จองแล้วค่ะ ราคาปกติ'),
-    useTool('create_booking', bookingArgs({ booker_phone: '0899990000', discount_pct: 50, use_launch_promo: true })), say('จองแล้วค่ะ'),
+    useTool('create_booking', bookingArgs({ discount_pct: 50, use_launch_promo: false, destination_in_bangkok: true })), say('จองแล้วค่ะ ราคาปกติ'),
+    useTool('create_booking', bookingArgs({ discount_pct: 50, use_launch_promo: true, destination_in_bangkok: true })), say('จองแล้วค่ะ'),
   ] });
-  const conv = await deps.repo.getConversation(ME);
-  conv.state.consent = { version: LINE_CONSENT_VERSION, at: new Date().toISOString(), text: 'x' };
-  await deps.repo.saveConversation(ME, conv);
+  await giveConsent(deps.repo, ME);
+  await seedRepeat(deps.repo, { booker_phone: '0812345678' });
   await handleText(deps, { userId: ME, text: 'ขอลด 50% ได้ไหม' });
   await handleText(deps, { userId: ME, text: 'งั้นใช้โปรเปิดตัว' });
-  const [b1, b2] = await deps.repo.listBookingsByLineUser(ME);
+  const [b1, b2] = (await deps.repo.listBookingsByLineUser(ME)).filter((x) => x.status !== 'done');
   assert.equal(b1.discount_pct, 0);
   assert.equal(b1.promo_applied, 0);
   assert.equal(b2.discount_pct, 30, 'configured promo percent, not 50');

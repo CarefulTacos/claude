@@ -189,6 +189,9 @@ try {
   const dashText = await page.textContent('#view');
   check('dashboard lists new requests', dashText.includes(uiCode) || dashText.includes('คุณแม่มาลี'));
   check('dashboard shows purpose chip', (await page.$$('#view .chip.purpose')).length > 0);
+  // every web booking waits for the owner: 3 capacity + conflict + 2-person + UI = 6 approval cards
+  check('dashboard shows pending approvals (6 web bookings)', (await page.textContent('#dash-approvals h2').catch(() => '')).includes('6'), await page.textContent('#dash-approvals h2').catch(() => 'missing'));
+  eq('nav badge counts pending approvals', (await page.textContent('[data-k=approvals-badge]').catch(() => '')).trim(), '6');
   await shot(page, 'admin-dashboard-mobile.png');
   await noOverflow(page, 'admin dashboard 390px');
 
@@ -281,6 +284,9 @@ try {
   await shot(page, 'admin-booking-detail-done-mobile.png');
   r = await inPage(page, `/api/admin/bookings/${ui.id}`);
   check('audit log records status changes', r.body.audit.filter((a) => a.action === 'status').length >= 3, JSON.stringify(r.body.audit.map((a) => a.detail)));
+  check('confirming on the booking page settles its approval (approved by admin)', r.body.approvals.length === 1 && r.body.approvals[0].status === 'approved' && r.body.approvals[0].decided_by === 'admin', JSON.stringify(r.body.approvals));
+  check('booking detail shows approval history', (await page.textContent('#approval-history')).includes('อนุมัติแล้ว'));
+  check('audit log records the approval decision', r.body.audit.some((a) => a.action === 'approval' && a.detail.includes('อนุมัติแล้ว')), '');
 
   // ===== two-person + evening via admin =====
   const two = byCode[twoCode];
@@ -297,6 +303,27 @@ try {
   eq('filter by purpose', r.body.bookings.map((b) => b.code), [twoCode]);
   r = await jpost(page, `/api/admin/bookings/${two.id}/promo`, {});
   check('promo applies 30% and decrements remaining', r.status === 200 && r.body.booking.discount_pct === 30 && r.body.promo.remaining === 9, JSON.stringify(r.body.promo));
+
+  // ===== approvals screen: approve the 2-person booking =====
+  await page.goto(BASE + '/admin/#/approvals');
+  await page.waitForSelector('#approval-list');
+  const pendingCards = await page.$$eval('[data-apr]', (els) => els.length);
+  check('approvals screen lists the pending web bookings', pendingCards >= 4, String(pendingCards));
+  const twoCard = page.locator('[data-apr]', { hasText: twoCode });
+  const twoText = await twoCard.textContent();
+  check('approval card shows the reasons (2 persons, evening, web)', /ไป 2 ท่าน/.test(twoText) && /ช่วงเย็น/.test(twoText) && /จองผ่านเว็บ/.test(twoText), twoText);
+  await shot(page, 'admin-approvals-mobile.png');
+  await noOverflow(page, 'approvals 390px');
+  await twoCard.locator('[name=note]').fill('โอเค ผู้ช่วย 2 คน');
+  await twoCard.locator('[data-decide=approve]').click();
+  await page.waitForFunction((code) => ![...document.querySelectorAll('[data-apr]')].some((e) => e.textContent.includes(code)), twoCode, { timeout: 8000 }).catch(() => {});
+  r = await inPage(page, `/api/admin/bookings/${two.id}`);
+  eq('approve in admin → booking confirmed', r.body.booking.status, 'confirmed');
+  check('approval recorded with note', r.body.approvals[0].status === 'approved' && r.body.approvals[0].note === 'โอเค ผู้ช่วย 2 คน', JSON.stringify(r.body.approvals));
+  const apr2 = r.body.approvals[0].id;
+  r = await jpost(page, `/api/admin/approvals/${apr2}/decide`, { decision: 'reject' });
+  eq('deciding twice is refused (409, idempotent)', r.status, 409);
+  eq('booking stays confirmed after the second decision', (await inPage(page, `/api/admin/bookings/${two.id}`)).body.booking.status, 'confirmed');
 
   // ===== cancellation cases =====
   const [c1, c2, c3] = capacity;
@@ -431,6 +458,24 @@ try {
   check('PDPA anonymized old completed booking', b3.anonymized_at && b3.health_notes === '' && b3.elder_phone === null && b3.pickup_address === '[ลบแล้ว]', JSON.stringify({ a: b3.anonymized_at, h: b3.health_notes, p: b3.elder_phone }));
   r = await inPage(page, `/api/admin/bookings/${ui.id}`);
   check('PDPA left recent booking intact', r.body.booking.health_notes.includes('เบาหวาน'));
+
+  // ===== approvals: reject a new web booking =====
+  r = await jpost(page, '/api/bookings', bookingBody({ date: D3, booker_phone: '0877777777', elder_name: 'คุณยายทดสอบปฏิเสธ', purpose: 'อื่น ๆ (ระบุ)', purpose_other: 'ดูที่ดิน', fasting: '' }));
+  check('extra web booking for the reject test', r.status === 201, JSON.stringify(r.body));
+  const rejCode = r.body.code;
+  await page.goto(BASE + '/admin/#/approvals');
+  await page.waitForSelector('#approval-list');
+  const rejCard = page.locator('[data-apr]', { hasText: 'ดูที่ดิน' });
+  check('out-of-menu purpose is listed as a reason', /นอกเมนู/.test(await rejCard.textContent()));
+  await rejCard.locator('[name=note]').fill('รับงานแบบนี้ไม่ได้');
+  await rejCard.locator('[data-decide=reject]').click();
+  await page.waitForTimeout(800);
+  r = await inPage(page, '/api/admin/bookings?q=' + rejCode);
+  const rej = r.body.bookings[0];
+  check('reject → booking cancelled by business with nothing to refund', rej && rej.status === 'cancelled' && rej.cancelled_by === 'business' && rej.cancellation.refund === 0, JSON.stringify(rej && { s: rej.status, by: rej.cancelled_by }));
+  r = await inPage(page, '/api/admin/approvals?status=all');
+  const rejApr = r.body.approvals.find((a) => a.booking_code === rejCode);
+  check('rejected approval keeps the note', rejApr && rejApr.status === 'rejected' && rejApr.note === 'รับงานแบบนี้ไม่ได้', JSON.stringify(rejApr));
 
   // ===== settings screen =====
   await page.goto(BASE + '/admin/#/settings');

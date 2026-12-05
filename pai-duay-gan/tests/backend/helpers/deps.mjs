@@ -41,7 +41,7 @@ export async function makeDeps({ responses = [], settings = {} } = {}) {
     runInBackground: async (fn) => { deps.background = fn(); await deps.background; },
   };
   const s = await loadSettings(repo, BRAND);
-  await saveSettings(repo, { ...s, promptpay_id: '0812345678', owner_line_user_id: OWNER, ...settings }, BRAND);
+  await saveSettings(repo, { ...s, promptpay_id: '0812345678', owner_line_user_ids: [OWNER], ...settings }, BRAND);
   return deps;
 }
 
@@ -73,6 +73,20 @@ export function rowFor(over = {}) {
     ...over,
   };
 }
+
+/** A finished earlier booking, so the customer is not "first time" any more. */
+export async function seedRepeat(repo, { line_user_id = null, booker_phone = '0812345678' } = {}) {
+  return repo.createBooking(rowFor({ date: '2026-01-05', status: 'done', received_service: 1490, line_user_id, booker_phone }));
+}
+
+/** Consent already given in this LINE chat (skips the consent step in tests that are about something else). */
+export async function giveConsent(repo, userId) {
+  const conv = await repo.getConversation(userId);
+  conv.state.consent = { version: 'line-consent-test', at: new Date().toISOString(), text: 'x' };
+  await repo.saveConversation(userId, conv);
+}
+
+export const flexOf = (msgs) => msgs.filter((m) => m.type === 'flex');
 
 export async function addAssistant(repo, over = {}) {
   return repo.createAssistant({ nickname: 'ฝน', full_name: '', phone: '', line_id: '', district: 'คลองเตย', weekdays: '0,1,2,3,4,5,6', avail_from: '', avail_to: '', background_checked: 1, trained_date: null, insurance_expiry: null, status: 'active', notes: '', ...over });

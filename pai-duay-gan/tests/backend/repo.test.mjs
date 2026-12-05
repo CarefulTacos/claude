@@ -114,10 +114,10 @@ for (const [name, make] of Object.entries(impls)) {
     assert.equal((await repo.updatePayment(p.id, { status: 'paid' }, { status: 'pending' })).status, 'paid');
     assert.equal(await repo.updatePayment(p.id, { status: 'paid' }, { status: 'pending' }), null, 'second mark-paid is a no-op');
     assert.equal((await repo.listPaymentsForBooking(3)).length, 1);
-    const r = await repo.createRefund({ booking_id: 3, amount: 745, status: 'pending_owner', created_at: '2030-01-02T00:00:00Z' });
-    assert.equal((await repo.listRefunds({ status: 'pending_owner' })).length, 1);
+    const r = await repo.createRefund({ booking_id: 3, amount: 745, status: 'pending_approval', created_at: '2030-01-02T00:00:00Z' });
+    assert.equal((await repo.listRefunds({ status: 'pending_approval' })).length, 1);
     await repo.updateRefund(r.id, { status: 'manual_done' });
-    assert.equal((await repo.listRefunds({ status: 'pending_owner' })).length, 0);
+    assert.equal((await repo.listRefunds({ status: 'pending_approval' })).length, 0);
   });
 }
 

@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { json, fail, readJson, handleError, sameOrigin, clientIp, nowIso, siteOrigin } from '../lib/http.js';
 import { loadSettings } from '../lib/settings.js';
 import { hit } from '../lib/ratelimit.js';
-import { notifyOwner } from '../lib/line.js';
+import { requestApproval, holdReasons, isFirstBooking } from '../lib/approvals.js';
 import { thaiDate, STATUS } from '../lib/bookings.js';
 import { safeEqual } from '../lib/auth.js';
 import { validateBooking, bkkToday, addDays, isEveningStart, CONSENT_VERSION } from '../../../web/src/shared/booking-rules.js';
@@ -92,8 +92,8 @@ export async function createBooking(ctx) {
   if (!b) return fail(409, 'วันนี้คิวเต็มแล้ว กรุณาเลือกวันอื่น', { errors: { date: 'วันนี้คิวเต็มแล้ว' } });
   await repo.addAudit({ at: row.created_at, actor: 'public', booking_id: b.id, action: 'create', detail: 'จองผ่านเว็บ' });
 
-  const text = `มีคำขอจองใหม่ ${b.code}\nวันนัด: ${thaiDate(v.date)} ${v.start_time}\nธุระ: ${v.purpose}\nเขต: ${v.district}\nปลายทาง: ${v.destination}`;
-  await notifyOwner(ctx, s, text);
+  // Web bookings always wait for the owner (as before); the owner also gets the LINE approve/reject card.
+  await requestApproval(ctx, s, { type: 'booking', booking: b, reasons: holdReasons(b, s, { channel: 'web', first: await isFirstBooking(repo, b) }) });
 
   const m = computeMoney(row);
   return json({

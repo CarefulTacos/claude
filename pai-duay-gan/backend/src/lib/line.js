@@ -1,3 +1,4 @@
+import { ownerIds } from './settings.js';
 // LINE Messaging API: webhook signature check, reply (with push fallback), push.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
@@ -53,14 +54,16 @@ export function fakeLineClient() {
   };
 }
 
-/** Push to the owner (LINE userId from settings). Never throws. */
+/** Push to every owner LINE userId in settings. Never throws. Returns true if at least one push worked. */
 export async function notifyOwner(deps, settings, msg) {
-  try {
-    if (!settings.owner_line_user_id) return false;
-    const r = await deps.line.push(settings.owner_line_user_id, msg);
-    return !!r.ok;
-  } catch (err) {
-    console.warn('owner notify failed', err && err.message);
-    return false;
+  let ok = false;
+  for (const id of ownerIds(settings)) {
+    try {
+      const r = await deps.line.push(id, msg);
+      ok = ok || !!r.ok;
+    } catch (err) {
+      console.warn('owner notify failed', err && err.message);
+    }
   }
+  return ok;
 }

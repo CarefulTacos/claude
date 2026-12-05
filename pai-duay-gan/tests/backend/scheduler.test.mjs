@@ -46,14 +46,16 @@ test('07:00 digest goes to the owner with today, unpaid, unassigned, refunds', a
   const deps = await makeDeps();
   await deps.repo.createBooking(rowFor({ date: bkkToday(), status: 'paid', start_time: '09:00' }));
   await deps.repo.createBooking(rowFor({ date: addDays(bkkToday(), 3), status: 'confirmed' }));
-  await deps.repo.createRefund({ booking_id: 1, code: 'WJ-0001', amount: 745, status: 'pending_owner', created_at: new Date().toISOString() });
+  await deps.repo.createRefund({ booking_id: 1, code: 'WJ-0001', amount: 745, status: 'to_transfer', created_at: new Date().toISOString() });
+  await deps.repo.createApproval({ type: 'booking', booking_id: 2, booking_code: 'WJ-0002', reasons: ['x'], summary: 's', created_at: new Date().toISOString(), status: 'pending' });
   const r = await runJob(deps, 'digest');
   assert.equal(r.sent, true);
   const text = textOf(pushesTo(deps, OWNER)[0].messages);
   assert.match(text, /นัดวันนี้ 1/);
   assert.match(text, /รอชำระ 1: WJ-0002/);
   assert.match(text, /ยังไม่มีผู้ช่วย 2/);
-  assert.match(text, /รอคืนเงิน 1: WJ-0001 745/);
+  assert.match(text, /รอโอนคืน 1: WJ-0001 745/);
+  assert.match(text, /รออนุมัติ 1: การจอง WJ-0002/);
 });
 
 test('follow-up 14 days before the next appointment, only if nothing is booked yet', async () => {

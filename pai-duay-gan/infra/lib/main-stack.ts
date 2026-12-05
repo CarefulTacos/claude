@@ -297,6 +297,7 @@ export class MainStack extends Stack {
     schedule('FollowUps', 'cron(0 10 * * ? *)', 'followups');
     schedule('PaymentExpiry', 'rate(15 minutes)', 'payment-expiry');
     schedule('PostVisit', 'rate(30 minutes)', 'post-visit');
+    schedule('ApprovalReminders', 'rate(30 minutes)', 'approvals'); // owner reminders 07:00-21:00 every 2 h, <24 h auto-decline
 
     // ---------- alarms ----------
     const topic = new sns.Topic(this, 'AlarmTopic', { topicName: `${name}-alarms`, enforceSSL: true });

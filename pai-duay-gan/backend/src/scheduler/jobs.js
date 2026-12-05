@@ -4,10 +4,13 @@
 //   post-visit      every 30 min  after the owner/assistant marks a job done → extra charges (+QR) and review ask
 //   digest          07:00  owner summary (the owner is informed, not asked)
 //   followups       10:00  next appointment 14 days ahead and nothing booked → offer to book
+//   approvals       every 30 min  remind the owner (07:00–21:00, every 2 h per item), tell a waiting customer once,
+//                                 auto-decline held bookings less than 24 h before pickup
 import { loadSettings } from '../lib/settings.js';
 import { messages, thaiDate, baht, audit, purposeLabel } from '../lib/bookings.js';
 import { cancelWithPolicy, createPayment, paymentMessages, amountDue } from '../lib/ops.js';
 import { notifyOwner } from '../lib/line.js';
+import { approvalReminders, APPROVAL_TYPES } from '../lib/approvals.js';
 import { nowIso } from '../lib/http.js';
 import { bkkToday, addDays } from '../../../web/src/shared/booking-rules.js';
 import { computeMoney } from '../../../web/src/shared/pricing.js';
@@ -83,7 +86,8 @@ export async function digest(deps, s, nowMs) {
   const awaiting = all.filter((b) => b.status === 'confirmed');
   const fresh = all.filter((b) => b.status === 'new');
   const unassigned = all.filter((b) => !b.assistant_id && ['new', 'confirmed', 'paid'].includes(b.status) && b.date >= today);
-  const refunds = await deps.repo.listRefunds({ status: 'pending_owner' });
+  const refunds = await deps.repo.listRefunds({ status: 'to_transfer' });
+  const approvals = await deps.repo.listApprovals({ status: 'pending' });
   const since = new Date(nowMs - 24 * 3600e3).toISOString();
   const handoffs = (await deps.repo.listAuditSince(since)).filter((a) => a.action === 'handoff');
   const line = (b) => `• ${b.code} ${b.pickup_time || b.start_time} ${purposeLabel(b)} เขต${b.district} → ${b.destination} (${b.assistant_id ? names[b.assistant_id] || 'ผู้ช่วย' : 'ยังไม่มีผู้ช่วย'})`;
@@ -93,7 +97,8 @@ export async function digest(deps, s, nowMs) {
   if (awaiting.length) parts.push(`รอชำระ ${awaiting.length}: ${awaiting.map((b) => b.code).join(', ')}`);
   if (fresh.length) parts.push(`คำขอใหม่จากเว็บรอยืนยัน ${fresh.length}: ${fresh.map((b) => b.code).join(', ')}`);
   if (unassigned.length) parts.push(`⚠️ ยังไม่มีผู้ช่วย ${unassigned.length}: ${unassigned.map((b) => `${b.code} (${b.date})`).join(', ')}`);
-  if (refunds.length) parts.push(`💸 รอคืนเงิน ${refunds.length}: ${refunds.map((r) => `${r.code} ${baht(r.amount)}`).join(', ')}`);
+  if (approvals.length) parts.push(`✅ รออนุมัติ ${approvals.length}: ${approvals.map((a) => `${APPROVAL_TYPES[a.type]} ${a.booking_code || a.id}`).join(', ')} (กดในการ์ด LINE หรือหลังบ้าน → รออนุมัติ)`);
+  if (refunds.length) parts.push(`💸 อนุมัติแล้ว รอโอนคืน ${refunds.length}: ${refunds.map((r) => `${r.code} ${baht(r.amount)}`).join(', ')}`);
   if (handoffs.length) parts.push(`🙋 ลูกค้าขอคุยกับเจ้าของ 24 ชม.ที่ผ่านมา ${handoffs.length} ครั้ง`);
   const month = today.slice(0, 7);
   const revenue = all.filter((b) => b.date.startsWith(month) && ['paid', 'done'].includes(b.status)).reduce((sum, b) => sum + computeMoney(b).customer_total - computeMoney(b).transport, 0);
@@ -118,7 +123,7 @@ export async function followups(deps, s, nowMs) {
   return { sent };
 }
 
-export const JOBS = { reminders, 'payment-expiry': paymentExpiry, 'post-visit': postVisit, digest, followups };
+export const JOBS = { reminders, 'payment-expiry': paymentExpiry, 'post-visit': postVisit, digest, followups, approvals: approvalReminders };
 
 export async function runJob(deps, name, nowMs = Date.now()) {
   const fn = JOBS[name];

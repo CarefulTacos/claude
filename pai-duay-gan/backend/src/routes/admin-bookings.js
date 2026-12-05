@@ -1,7 +1,8 @@
 import { json, fail, readJson, HttpError, nowIso } from '../lib/http.js';
 import { loadSettings, saveSettings } from '../lib/settings.js';
 import { STATUS, audit, messages, hoursBefore, withMoney } from '../lib/bookings.js';
-import { autoAssign, requestUpfrontPayment } from '../lib/ops.js';
+import { autoAssign, sendConfirmation } from '../lib/ops.js';
+import { closePendingApprovals } from '../lib/approvals.js';
 import { snapshotRates, computeMoney, cancellation, basePrices } from '../../../web/src/shared/pricing.js';
 import { DISTRICTS, PURPOSES, FASTING, isYmd, isTime } from '../../../web/src/shared/booking-rules.js';
 
@@ -52,7 +53,7 @@ export async function get({ repo, brand, params }) {
   const all = await repo.listAssistants();
   const a = b.assistant_id ? all.find((x) => x.id === b.assistant_id) : null;
   const assistant = a ? { id: a.id, nickname: a.nickname, full_name: a.full_name, phone: a.phone, weekdays: a.weekdays, status: a.status } : null;
-  const [sameDay, auditRows, payments] = await Promise.all([sameDayActive(repo, b), repo.listAudit(b.id, 50), repo.listPaymentsForBooking(b.id)]);
+  const [sameDay, auditRows, payments, approvals] = await Promise.all([sameDayActive(repo, b), repo.listAudit(b.id, 50), repo.listPaymentsForBooking(b.id), repo.listApprovals({ bookingId: b.id })]);
   const conflicts = b.assistant_id ? sameDay.filter((x) => x.assistant_id === b.assistant_id).map(({ id, code, start_time, destination }) => ({ id, code, start_time, destination })) : [];
   const warnings = [];
   if (assistant) {
@@ -72,6 +73,7 @@ export async function get({ repo, brand, params }) {
     assistants,
     conflicts, warnings,
     audit: auditRows,
+    approvals,
     payments: payments.map(({ id, kind, amount, status, provider, created_at, paid_at }) => ({ id, kind, amount, status, provider, created_at, paid_at })),
     messages: messages(b, assistant && assistant.nickname, settings, brand),
     promptpay_id: settings.promptpay_id,
@@ -197,6 +199,9 @@ export async function patch(ctx) {
     if (set.status === 'paid') {
       for (const p of await repo.listPaymentsForBooking(b.id)) if (p.status === 'pending' && p.kind === 'upfront') await repo.updatePayment(p.id, { status: 'paid', paid_at: nowIso(), note: 'admin' });
     }
+    // The booking page decision also settles a pending approval card (and is logged as such).
+    if (['confirmed', 'paid'].includes(set.status) && b.status === 'new') await closePendingApprovals(ctx, b.id, 'approved', 'admin', 'ยืนยันจากหน้านัด');
+    if (set.status === 'cancelled') await closePendingApprovals(ctx, b.id, 'rejected', 'admin', 'ยกเลิกจากหน้านัด');
     if (set.status === 'confirmed' || set.status === 'paid') {
       // Auto-assign only when the admin did not pick an assistant in this request.
       if (body.assistant_id === undefined) updated = await autoAssign(ctx, updated, settings);
@@ -204,19 +209,6 @@ export async function patch(ctx) {
     }
   }
   return get(ctx);
-}
-
-/** Confirmation + payment request to a customer who booked or linked through LINE. */
-export async function sendConfirmation(deps, b, settings) {
-  const assistant = b.assistant_id ? await deps.repo.getAssistant(b.assistant_id) : null;
-  const confirm = messages(b, assistant && assistant.nickname, settings, deps.brand).find((m) => m.key === 'confirm').text;
-  const msgs = [confirm];
-  try {
-    msgs.push(...(await requestUpfrontPayment(deps, b, settings)).messages);
-  } catch (err) {
-    console.warn('payment request failed', err.message);
-  }
-  await deps.line.push(b.line_user_id, msgs.slice(0, 5));
 }
 
 export async function cancelPreview({ repo, params, url }) {

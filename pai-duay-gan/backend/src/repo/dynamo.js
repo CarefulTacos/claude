@@ -10,6 +10,7 @@
 //   expense      PK=EXPENSE#<id9>         SK=META     GSI1=EXPENSE / <date>#<id9>
 //   payment      PK=PAYMENT#<id>          SK=META     GSI1=BOOKINGPAY#<id9> / <created>  GSI2=PAYREF#<provider ref> / P
 //   refund       PK=REFUND#<id>           SK=META     GSI1=REFUND / <created>
+//   approval     PK=APPROVAL#<id>         SK=META     GSI1=APPROVAL / <created>#<id>   (rev = optimistic version)
 //   rate limit   PK=RL#<bucket>#<hash>    SK=W#<window>               count, ttl
 //   LINE chat    PK=CONV#<uid>            SK=STATE                    turns, state, ttl (30 days)
 //   idempotency  PK=ONCE#<key>            SK=ONCE                     ttl
@@ -252,6 +253,28 @@ export function dynamoRepo(doc, table, { prefix = 'WJ' } = {}) {
     },
     async listRefunds({ status } = {}) { return (await gsi1('REFUND')).map(strip).filter((r) => !status || r.status === status); },
 
+    async createApproval(a) {
+      const id = `APR-${String(await nextId('approval')).padStart(6, '0')}`;
+      const x = { ...a, id, rev: 1 };
+      await send(new PutCommand({ TableName: T, Item: approvalItem(x), ConditionExpression: 'attribute_not_exists(PK)' }));
+      return strip(x);
+    },
+    async getApproval(id) { return strip(await getItem(`APPROVAL#${id}`, 'META')); },
+    async updateApproval(id, set, expect) {
+      const old = await this.getApproval(id);
+      if (!old) return null;
+      if (expect) for (const [k, v] of Object.entries(expect)) if ((old[k] ?? null) !== (v ?? null)) return null;
+      const x = { ...old, ...set, rev: (old.rev || 0) + 1 };
+      try {
+        // Conditional on the revision we read: two owners pressing "approve" at once cannot both win.
+        await send(new PutCommand({ TableName: T, Item: approvalItem(x), ConditionExpression: 'rev = :r', ExpressionAttributeValues: { ':r': old.rev || 0 } }));
+      } catch (err) { if (isConditionFail(err)) return null; throw err; }
+      return x;
+    },
+    async listApprovals({ status, bookingId } = {}) {
+      return (await gsi1('APPROVAL')).map(strip).filter((a) => (!status || a.status === status) && (bookingId == null || a.booking_id === bookingId));
+    },
+
     async onceOnly(key, ttlSec = 7 * 86400) {
       try {
         await send(new PutCommand({ TableName: T, Item: { PK: `ONCE#${key}`, SK: 'ONCE', ttl: Math.floor(Date.now() / 1000) + ttlSec }, ConditionExpression: 'attribute_not_exists(PK)' }));
@@ -259,6 +282,10 @@ export function dynamoRepo(doc, table, { prefix = 'WJ' } = {}) {
       } catch (err) { if (isConditionFail(err)) return false; throw err; }
     },
   };
+
+  function approvalItem(x) {
+    return { ...x, PK: `APPROVAL#${x.id}`, SK: 'META', entity: 'approval', GSI1PK: 'APPROVAL', GSI1SK: `${x.created_at}#${x.id}` };
+  }
 
   function paymentItem(x) {
     return {

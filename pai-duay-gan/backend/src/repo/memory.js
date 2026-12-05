@@ -5,8 +5,8 @@ const clone = (v) => (v == null ? v : structuredClone(v));
 
 export function memoryRepo({ prefix = 'WJ' } = {}) {
   let settings = null;
-  const seq = { booking: 0, assistant: 0, expense: 0, payment: 0, refund: 0, audit: 0 };
-  const bookings = new Map(), assistants = new Map(), expenses = new Map(), payments = new Map(), refunds = new Map();
+  const seq = { booking: 0, assistant: 0, expense: 0, payment: 0, refund: 0, audit: 0, approval: 0 };
+  const bookings = new Map(), assistants = new Map(), expenses = new Map(), payments = new Map(), refunds = new Map(), approvals = new Map();
   const auditLog = [], rate = new Map(), convs = new Map(), once = new Map();
 
   const activeOn = (date, exceptId) => [...bookings.values()].filter((b) => b.date === date && isActive(b) && b.id !== exceptId).length;
@@ -97,6 +97,19 @@ export function memoryRepo({ prefix = 'WJ' } = {}) {
     async createRefund(r) { const id = `REF-${String(++seq.refund).padStart(6, '0')}`; const x = { ...clone(r), id }; refunds.set(id, x); return clone(x); },
     async updateRefund(id, set) { const r = refunds.get(id); if (!r) return null; const n = { ...r, ...clone(set) }; refunds.set(id, n); return clone(n); },
     async listRefunds({ status } = {}) { return [...refunds.values()].filter((r) => !status || r.status === status).map(clone); },
+
+    async createApproval(a) { const id = `APR-${String(++seq.approval).padStart(6, '0')}`; const x = { ...clone(a), id }; approvals.set(id, x); return clone(x); },
+    async getApproval(id) { return clone(approvals.get(id) || null); },
+    async updateApproval(id, set, expect) {
+      const a = approvals.get(id);
+      if (!a) return null;
+      if (expect) for (const [k, v] of Object.entries(expect)) if ((a[k] ?? null) !== (v ?? null)) return null;
+      const n = { ...a, ...clone(set) }; approvals.set(id, n); return clone(n);
+    },
+    async listApprovals({ status, bookingId } = {}) {
+      return [...approvals.values()].filter((a) => (!status || a.status === status) && (bookingId == null || a.booking_id === bookingId))
+        .sort((x, y) => x.created_at.localeCompare(y.created_at) || x.id.localeCompare(y.id)).map(clone);
+    },
 
     async onceOnly(key) { if (once.has(key)) return false; once.set(key, true); return true; },
   };

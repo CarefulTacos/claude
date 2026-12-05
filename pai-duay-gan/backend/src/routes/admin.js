@@ -33,6 +33,8 @@ const routes = [
   ['GET', 'pdpa', O.pdpaPreview],
   ['POST', 'pdpa/anonymize', O.pdpaAnonymize],
   ['POST', 'refunds/:ref/done', O.markRefundDone],
+  ['GET', 'approvals', O.listApprovals],
+  ['POST', 'approvals/:apr/decide', O.decide],
 ];
 
 function match(pattern, parts) {
@@ -48,6 +50,9 @@ function match(pattern, parts) {
     } else if (p[i] === ':ref') {
       if (!/^REF-\d{6,}$/.test(parts[i])) return null;
       params.ref = parts[i];
+    } else if (p[i] === ':apr') {
+      if (!/^APR-\d{6,}$/.test(parts[i])) return null;
+      params.apr = parts[i];
     } else if (p[i] !== parts[i]) return null;
   }
   return params;

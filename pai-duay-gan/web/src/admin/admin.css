@@ -68,3 +68,10 @@
   .pkg-row{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 .chip.purpose{background:var(--marigold-soft);color:var(--ink);font-weight:500;white-space:normal}
+
+/* approvals */
+.badge{display:inline-block;min-width:1.5em;padding:0 .45em;border-radius:999px;background:var(--marigold,#c97a1d);color:#fff;font-size:.8rem;line-height:1.5;text-align:center;font-weight:600}
+.chip.apr-pending{background:#fdf0dc;color:#8a4b00}
+.chip.apr-approved{background:#e3f3ea;color:#1d6b45}
+.chip.apr-rejected{background:#f6e3e3;color:#8a1f1f}
+.approval pre{overflow-wrap:anywhere}

@@ -97,12 +97,12 @@ test('Lambdas: Node.js 22, arm64, 30-day logs, alarms on errors', () => {
   t.hasResourceProperties('AWS::SNS::Subscription', { Protocol: 'email', Endpoint: 'owner@example.com' });
 });
 
-test('Schedules in Asia/Bangkok: 19:00 reminders, 07:00 digest, payment expiry, post-visit, follow-ups', () => {
+test('Schedules in Asia/Bangkok: 19:00 reminders, 07:00 digest, payment expiry, post-visit, follow-ups, approval reminders', () => {
   const s = Object.values(t.findResources('AWS::Scheduler::Schedule')).map((x) => x.Properties);
   const by = Object.fromEntries(s.map((p) => [JSON.parse(p.Target.Input).job, p]));
   assert.equal(by.reminders.ScheduleExpression, 'cron(0 19 * * ? *)');
   assert.equal(by.digest.ScheduleExpression, 'cron(0 7 * * ? *)');
-  assert.ok(by['payment-expiry'] && by['post-visit'] && by.followups);
+  assert.ok(by['payment-expiry'] && by['post-visit'] && by.followups && by.approvals);
   for (const p of s) assert.equal(p.ScheduleExpressionTimezone, 'Asia/Bangkok');
 });
 

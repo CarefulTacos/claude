@@ -174,7 +174,10 @@ async function dashboard() {
       </div>
       ${k.pending ? html`<p class="small muted">มีอีก ${k.pending} นัดในเดือนนี้ที่ยังไม่ชำระ</p>` : ''}
     </section>
-    ${d.refunds_pending && d.refunds_pending.length ? html`<section class="stack"><h2>รอคืนเงิน (${d.refunds_pending.length})</h2><div class="items">${d.refunds_pending.map((r) => html`<div class="item">
+    ${d.approvals_pending && d.approvals_pending.length ? html`<section class="stack" id="dash-approvals"><h2><a href="#/approvals">รออนุมัติ <span class="badge">${d.approvals_pending.length}</span></a></h2>
+      <div class="items">${d.approvals_pending.slice(0, 5).map((a) => html`<a class="item" href="#/approvals"><span class="when">${APPROVAL_TYPE[a.type]}</span>
+        <span class="main"><b>${a.booking_code || a.id}</b><br><span class="small muted">${a.reasons.join(' · ')}</span></span><span class="side-info small">${fmtTs(a.created_at)}</span></a>`)}</div></section>` : ''}
+    ${d.refunds_pending && d.refunds_pending.length ? html`<section class="stack"><h2>อนุมัติแล้ว รอโอนคืน (${d.refunds_pending.length})</h2><div class="items">${d.refunds_pending.map((r) => html`<div class="item">
       <span class="when">${baht(r.amount)}</span><span class="main"><b><a href="#/booking/${r.booking_id}">${r.code}</a></b><br><span class="small muted">${r.note || ''}</span></span>
       <span class="side-info"><button class="btn ghost sm" data-refund="${r.id}">โอนคืนแล้ว</button></span></div>`)}</div></section>` : ''}
     <section class="stack"><h2>คำขอใหม่รอยืนยัน (${d.new_requests.length})</h2>${listOr(d.new_requests, (b) => bookingItem(b), 'ไม่มีคำขอใหม่')}</section>
@@ -194,6 +197,7 @@ async function dashboard() {
           <span class="main"><b>${a.nickname}</b></span><span class="side-info small">${a.insurance_expiry < d.today ? 'หมดแล้ว' : 'ใกล้หมด'}</span></a>`, 'ไม่มี')}
       </section>
     </div>`);
+  setBadge(d.approvals_pending ? d.approvals_pending.length : 0);
   for (const btn of $$('[data-refund]')) btn.onclick = () => confirmInline(btn, 'โอนคืนให้ลูกค้าแล้ว?', async () => {
     await api(`refunds/${btn.dataset.refund}/done`, { method: 'POST', body: {} });
     toast('บันทึกการคืนเงินแล้ว');
@@ -387,8 +391,12 @@ function renderBooking(d) {
         <button type="button" class="btn sm" data-copy="${msg.key}">คัดลอก</button></div><textarea readonly id="msg-${msg.key}" aria-label="${msg.title}">${msg.text}</textarea></div>`)}</div>
     </section>
 
+    <section class="card" id="approval-history"><h2>การอนุมัติ</h2>
+      ${(d.approvals || []).length ? html`<ul class="small" style="margin:0;padding-left:1.2em">${d.approvals.map((a) => html`<li><b>${APPROVAL_TYPE[a.type] || a.type}</b> ${a.id} · <span class="chip apr-${a.status}">${APPROVAL_LABEL[a.status]}</span> · ขอเมื่อ ${fmtTs(a.created_at)}${a.decided_at ? html` · ตัดสิน ${fmtTs(a.decided_at)} โดย ${decidedBy(a.decided_by)}` : ''}<br><span class="muted">${a.reasons.join(' · ')}${a.note ? html` — ${a.note}` : ''}</span></li>`)}</ul>` : html`<p class="empty">ไม่ต้องอนุมัติ</p>`}
+    </section>
+
     <section class="card"><h2>ประวัติการเปลี่ยนแปลง</h2>
-      ${d.audit.length ? html`<ul class="small" style="margin:0;padding-left:1.2em">${d.audit.map((a) => html`<li><span class="muted">${fmtTs(a.at)} · ${a.actor === 'admin' ? 'เจ้าของ' : 'ลูกค้า (เว็บ)'}</span> — ${a.detail}</li>`)}</ul>` : html`<p class="empty">ไม่มี</p>`}
+      ${d.audit.length ? html`<ul class="small" style="margin:0;padding-left:1.2em">${d.audit.map((a) => html`<li><span class="muted">${fmtTs(a.at)} · ${ACTORS[a.actor] || a.actor}</span> — ${a.detail}</li>`)}</ul>` : html`<p class="empty">ไม่มี</p>`}
     </section>`);
 
   const patch = guard(async (body, msg = 'บันทึกแล้ว') => {
@@ -720,8 +728,11 @@ async function settings() {
         <label>ช่องทางรับเงิน <select name="payment_provider">
           <option value="static_promptpay" ${s.payment_provider !== 'opn' ? 'selected' : ''}>พร้อมเพย์ธรรมดา (เจ้าของกด "ชำระแล้ว" เอง)</option>
           <option value="opn" ${s.payment_provider === 'opn' ? 'selected' : ''}>Opn Payments (ยืนยันอัตโนมัติ)</option></select></label>
-        ${num('auto_refund_limit', 'คืนเงินอัตโนมัติไม่เกิน (บาท)', 'เกินนี้ระบบจะรอเจ้าของ')}${num('reschedule_min_hours', 'บอทเลื่อนนัดเองได้ถ้าเหลือเวลามากกว่า (ชม.)')}
-        ${txt('owner_line_user_id', 'LINE userId ของเจ้าของ', 'ขึ้นต้นด้วย U ใช้ส่งแจ้งเตือนและสรุป 07:00')}</div></fieldset>
+        ${num('reschedule_min_hours', 'บอทเลื่อนนัดเองได้ถ้าเหลือเวลามากกว่า (ชม.)')}${num('complaint_silence_hours', 'มีข้อร้องเรียน: บอทหยุดตอบลูกค้ารายนั้น (ชม.)')}
+        <label>LINE userId ของเจ้าของ/ผู้อนุมัติ <span class="hint">ขึ้นต้นด้วย U คั่นหลายคนด้วยจุลภาค เฉพาะคนในรายการนี้กดอนุมัติใน LINE ได้</span><input type="text" name="owner_line_user_ids" value="${(s.owner_line_user_ids || []).join(', ')}"></label></div>
+        <p class="small muted">การคืนเงินทุกครั้งต้องอนุมัติ (ไม่มีคืนเงินอัตโนมัติ) · การจองที่ต้องอนุมัติ: ลูกค้าใหม่ คำด้านล่าง ธุระ "อื่น ๆ" นอกพื้นที่ รับหลัง 18:00 กลับหลัง 20:00 แวะเกิน 3 จุด ไป 2 ท่าน และทุกการจองผ่านเว็บ</p>
+        <label>คำที่ทำให้ต้องอนุมัติ (สุขภาพ/การเคลื่อนไหว) <span class="hint">คั่นด้วยจุลภาค</span><textarea name="risk_keywords" style="min-height:70px">${(s.risk_keywords || []).join(', ')}</textarea></label>
+        <label>คำที่ถือว่าเป็นข้อร้องเรียน <span class="hint">คั่นด้วยจุลภาค</span><textarea name="complaint_keywords" style="min-height:70px">${(s.complaint_keywords || []).join(', ')}</textarea></label></fieldset>
       <div class="savebar"><button class="btn" type="submit">บันทึกการตั้งค่า</button><span class="err" id="sf-err"></span></div>
     </form>`);
   $('#add-pkg').onclick = () => {
@@ -745,6 +756,51 @@ async function settings() {
       settings();
     } catch (e) { $('#sf-err').textContent = e.message; throw e; }
   }));
+}
+
+// ---------- approvals ----------
+const APPROVAL_TYPE = { booking: 'การจอง', refund: 'คืนเงิน', complaint: 'ข้อร้องเรียน' };
+const APPROVAL_LABEL = { pending: 'รออนุมัติ', approved: 'อนุมัติแล้ว', rejected: 'ไม่อนุมัติ' };
+const APPROVAL_BUTTONS = { booking: ['อนุมัติ', 'ไม่อนุมัติ'], refund: ['อนุมัติคืนเงิน', 'ไม่อนุมัติ'], complaint: ['รับเรื่องแล้ว', 'ไม่ใช่ข้อร้องเรียน'] };
+const ACTORS = { admin: 'เจ้าของ', 'owner-line': 'เจ้าของ (LINE)', public: 'ลูกค้า (เว็บ)', 'line-bot': 'บอท LINE', system: 'ระบบ', opn: 'Opn' };
+const decidedBy = (by) => (by === 'admin' ? 'หลังบ้าน' : String(by || '').startsWith('owner-line') ? 'LINE' : by === 'system' ? 'ระบบ (หมดเวลา)' : by || '');
+function setBadge(n) {
+  const a = $('#nav a[href="#/approvals"]');
+  if (!a) return;
+  a.querySelector('.badge')?.remove();
+  if (n > 0) a.insertAdjacentHTML('beforeend', ` <span class="badge" data-k="approvals-badge">${n}</span>`);
+}
+
+async function approvals(params) {
+  const status = params.get('status') || 'pending';
+  const d = await api('approvals?status=' + (status === 'all' ? 'all' : status));
+  if (status === 'pending') setBadge(d.approvals.length);
+  const card = (a) => {
+    const [yes, no] = APPROVAL_BUTTONS[a.type] || APPROVAL_BUTTONS.booking;
+    return html`<div class="card stack approval" data-apr="${a.id}">
+      <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${a.type_label} ${a.booking_id ? html`<a href="#/booking/${a.booking_id}">${a.booking_code}</a>` : ''}</b>
+        <span class="chip apr-${a.status}">${a.status_label}</span></div>
+      <pre class="small" style="white-space:pre-wrap;margin:0;font-family:inherit">${a.summary}</pre>
+      <ul class="small" style="margin:0;padding-left:1.2em">${a.reasons.map((r) => html`<li>${r}</li>`)}</ul>
+      <p class="small muted" style="margin:0">${a.id} · ขอเมื่อ ${fmtTs(a.created_at)}${a.decided_at ? html` · ตัดสิน ${fmtTs(a.decided_at)} โดย ${decidedBy(a.decided_by)}` : ''}${a.note ? html` · ${a.note}` : ''}</p>
+      ${a.status === 'pending' ? html`<label class="small">หมายเหตุ (ไม่บังคับ) <input type="text" name="note" maxlength="300"></label>
+        <div class="row" style="gap:8px"><button class="btn" type="button" data-decide="approve">${yes}</button><button class="btn ghost" type="button" data-decide="reject">${no}</button></div>` : ''}
+    </div>`;
+  };
+  mount(html`
+    <div class="page-head"><h1>รออนุมัติ</h1>
+      <span class="small"><a href="#/approvals">รออนุมัติ</a> · <a href="#/approvals?status=all">ทั้งหมดล่าสุด</a></span></div>
+    <p class="small muted">อนุมัติแล้วระบบทำต่อเองเหมือนการจองอัตโนมัติ (ยืนยันคิว ส่ง QR จัดผู้ช่วย / คืนเงิน) · ไม่อนุมัติ: ยกเลิกนัดและแจ้งลูกค้าด้วยข้อความสุภาพ (ยังไม่มีการเก็บเงิน)</p>
+    ${d.approvals.length ? html`<div class="stack" id="approval-list">${d.approvals.map(card)}</div>` : html`<p class="empty">ไม่มีรายการรออนุมัติ</p>`}`);
+  for (const btn of $$('[data-decide]')) {
+    btn.onclick = guard(async () => {
+      const box = btn.closest('[data-apr]');
+      const note = $('[name=note]', box) ? $('[name=note]', box).value : '';
+      await api(`approvals/${box.dataset.apr}/decide`, { method: 'POST', body: { decision: btn.dataset.decide, note } });
+      toast(btn.dataset.decide === 'approve' ? 'อนุมัติแล้ว' : 'บันทึกว่าไม่อนุมัติแล้ว');
+      approvals(params);
+    });
+  }
 }
 
 // ---------- PDPA ----------
@@ -789,6 +845,7 @@ const ROUTES = [
   [/^\/qr$/, qrPage],
   [/^\/settings$/, settings],
   [/^\/pdpa$/, pdpa],
+  [/^\/approvals$/, (m, p) => approvals(p)],
 ];
 async function route() {
   const h = location.hash.replace(/^#/, '') || '/';

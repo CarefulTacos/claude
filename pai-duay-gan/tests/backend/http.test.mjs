@@ -50,11 +50,13 @@ test('requests that bypass CloudFront (no X-Origin-Verify) are refused', async (
 
 test('settings validation: new automation settings', () => {
   const cur = { ...BACKEND_DEFAULTS };
-  let r = validateSettings({ auto_refund_limit: 2000, payment_provider: 'opn', owner_line_user_id: 'U' + 'f'.repeat(32), bot_enabled: false }, cur);
+  let r = validateSettings({ auto_refund_limit: 2000, payment_provider: 'opn', owner_line_user_ids: `U${'f'.repeat(32)}, U${'e'.repeat(32)}`, bot_enabled: false, complaint_silence_hours: 6, risk_keywords: 'ออกซิเจน\nติดเตียง' }, cur);
   assert.deepEqual(r.errors, {});
-  assert.deepEqual([r.value.auto_refund_limit, r.value.payment_provider, r.value.bot_enabled], [2000, 'opn', false]);
-  r = validateSettings({ payment_provider: 'stripe', owner_line_user_id: 'me', auto_refund_limit: -1 }, cur);
-  assert.deepEqual(Object.keys(r.errors).sort(), ['auto_refund_limit', 'owner_line_user_id', 'payment_provider']);
+  assert.deepEqual([r.value.auto_refund_limit, r.value.payment_provider, r.value.bot_enabled, r.value.complaint_silence_hours], [0, 'opn', false, 6], 'auto refund is retired (always 0)');
+  assert.deepEqual(r.value.owner_line_user_ids, ['U' + 'f'.repeat(32), 'U' + 'e'.repeat(32)]);
+  assert.deepEqual(r.value.risk_keywords, ['ออกซิเจน', 'ติดเตียง']);
+  r = validateSettings({ payment_provider: 'stripe', owner_line_user_ids: 'me', complaint_silence_hours: 0 }, cur);
+  assert.deepEqual(Object.keys(r.errors).sort(), ['complaint_silence_hours', 'owner_line_user_ids', 'payment_provider']);
 });
 
 test('web build replaces brand placeholders (escaped)', () => {

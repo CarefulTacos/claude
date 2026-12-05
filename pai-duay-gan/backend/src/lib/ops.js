@@ -1,7 +1,8 @@
 // Business operations shared by the admin API, the LINE agent, payment webhooks and the scheduler.
 import { randomBytes } from 'node:crypto';
 import { computeMoney, cancellation, basePrices } from '../../../web/src/shared/pricing.js';
-import { audit, hoursBefore, thaiDate, baht, STATUS } from './bookings.js';
+import { audit, hoursBefore, thaiDate, baht, STATUS, messages } from './bookings.js';
+import { requestApproval, closePendingApprovals } from './approvals.js';
 import { notifyOwner } from './line.js';
 import { providerFor } from '../payments/index.js';
 import { nowIso } from './http.js';
@@ -125,9 +126,37 @@ export async function markPaid(deps, b, settings, { payment = null, amount, acto
   return { booking: updated, already: false };
 }
 
+// ---------- confirmation ----------
+/** Confirmation + payment request to a customer who booked or linked through LINE. */
+export async function sendConfirmation(deps, b, settings) {
+  const assistant = b.assistant_id ? await deps.repo.getAssistant(b.assistant_id) : null;
+  const confirm = messages(b, assistant && assistant.nickname, settings, deps.brand).find((m) => m.key === 'confirm').text;
+  const msgs = [confirm];
+  try {
+    msgs.push(...(await requestUpfrontPayment(deps, b, settings)).messages);
+  } catch (err) {
+    console.warn('payment request failed', err.message);
+  }
+  await deps.line.push(b.line_user_id, msgs.slice(0, 5));
+}
+
+/** new → confirmed, then exactly what the automatic path does: assistant + confirmation + payment QR. */
+export async function confirmBooking(deps, b, settings, actor = 'system') {
+  let u = await deps.repo.updateBooking(b.id, { status: 'confirmed', updated_at: nowIso() }, { expect: { status: 'new' } });
+  if (!u) return deps.repo.getBooking(b.id);
+  await audit(deps.repo, actor, b.id, 'status', `สถานะ: ${STATUS.new} → ${STATUS.confirmed}`);
+  u = await autoAssign(deps, u, settings);
+  if (u.line_user_id) await sendConfirmation(deps, u, settings);
+  return u;
+}
+
 // ---------- cancellation + refunds ----------
-/** Cancel by policy, compute the refund, and refund automatically through the provider when the
- *  amount is within settings.auto_refund_limit; otherwise queue it for the owner. */
+export const REFUND_STATUS = {
+  pending_approval: 'รออนุมัติ', refunded: 'คืนผ่านระบบชำระเงินแล้ว', to_transfer: 'อนุมัติแล้ว รอโอนคืน', manual_done: 'โอนคืนแล้ว', rejected: 'ไม่อนุมัติ',
+};
+
+/** Cancel by policy and compute the refund. Every refund waits for the owner's approval
+ *  (status รออนุมัติ); nothing is paid back until approveRefund runs. */
 export async function cancelWithPolicy(deps, b, settings, { by = 'customer', atIso = nowIso(), arrived = false, actor = 'system', reason = '' } = {}) {
   const hrs = hoursBefore(b, atIso);
   const c = cancellation({ base: b.received_service, packagePay: basePrices(b).base_pay, hoursBefore: hrs, cancelledBy: by, assistantArrived: arrived });
@@ -137,33 +166,44 @@ export async function cancelWithPolicy(deps, b, settings, { by = 'customer', atI
   if (!updated) throw new Error('booking changed, try again');
   await audit(deps.repo, actor, b.id, 'status', `สถานะ: ${STATUS[b.status]} → ${STATUS.cancelled} ยกเลิกโดย${by === 'business' ? 'ธุรกิจ' : 'ลูกค้า'} ก่อนเวลารับ ${hrs} ชม.${reason ? ' (' + reason + ')' : ''}`);
   for (const p of await deps.repo.listPaymentsForBooking(b.id)) if (p.status === 'pending') await deps.repo.updatePayment(p.id, { status: 'cancelled' });
+  await closePendingApprovals(deps, b.id, 'rejected', actor, reason || 'นัดถูกยกเลิก');
 
   let refund = null;
   if (c.refund > 0) {
     const paid = (await deps.repo.listPaymentsForBooking(b.id)).find((p) => p.kind === 'upfront' && p.status === 'paid');
-    const provider = paid ? deps.providers[paid.provider] : null;
-    const limit = Number(settings.auto_refund_limit ?? 1500);
     refund = await deps.repo.createRefund({
-      booking_id: b.id, code: b.code, amount: c.refund, rule: c.rule, status: 'pending_owner', provider: paid ? paid.provider : 'manual',
-      created_at: nowIso(), line_user_id: b.line_user_id || null, note: '',
+      booking_id: b.id, code: b.code, amount: c.refund, rule: c.rule, rule_label: c.label, status: 'pending_approval', provider: paid ? paid.provider : 'manual',
+      payment_id: paid ? paid.id : null, created_at: nowIso(), line_user_id: b.line_user_id || null, note: '',
     });
-    if (provider && provider.automatic && paid.provider_ref && c.refund <= limit) {
-      const r = await provider.refund({ provider_ref: paid.provider_ref, amount: c.refund });
-      if (r.ok) {
-        refund = await deps.repo.updateRefund(refund.id, { status: 'auto_done', provider_refund_ref: r.ref, done_at: nowIso() });
-        await deps.repo.updateBooking(b.id, { refund_paid: c.refund, updated_at: nowIso() });
-        await audit(deps.repo, 'system', b.id, 'refund', `คืนเงินอัตโนมัติ ${baht(c.refund)} บาท (${refund.id})`);
-      } else {
-        refund = await deps.repo.updateRefund(refund.id, { note: 'คืนเงินอัตโนมัติไม่สำเร็จ: ' + String(r.error || '').slice(0, 200) });
-      }
-    } else {
-      const why = !paid || !provider || !provider.automatic ? 'ชำระด้วยพร้อมเพย์ธรรมดา ต้องโอนคืนเอง' : `เกินวงเงินคืนอัตโนมัติ ${baht(limit)} บาท`;
-      refund = await deps.repo.updateRefund(refund.id, { note: why });
-    }
-    if (refund.status !== 'auto_done') {
-      await audit(deps.repo, 'system', b.id, 'refund', `รอเจ้าของคืนเงิน ${baht(c.refund)} บาท (${refund.id}): ${refund.note}`);
-      await notifyOwner(deps, settings, `💸 รอคืนเงิน ${b.code} ${baht(c.refund)} บาท\n${refund.note}\nดูในหลังบ้าน → แดชบอร์ด`);
-    }
+    await audit(deps.repo, 'system', b.id, 'refund', `คำนวณยอดคืน ${baht(c.refund)} บาท ตามนโยบาย (${c.label}) รออนุมัติ (${refund.id})`);
+    await requestApproval(deps, settings, {
+      type: 'refund', booking: b, refund_id: refund.id, line_user_id: b.line_user_id || null,
+      reasons: [c.label, paid && deps.providers[paid.provider] && deps.providers[paid.provider].automatic ? `อนุมัติแล้วระบบคืนผ่าน ${paid.provider} ให้` : 'ชำระด้วยพร้อมเพย์ธรรมดา: อนุมัติแล้วต้องโอนคืนเอง'],
+      summary: `คืนเงิน ${b.code} ${baht(c.refund)} บาท (จ่ายมา ${baht(b.received_service)} บาท ยกเลิกก่อนเวลารับ ${hrs} ชม.)`,
+    });
   }
   return { booking: (await deps.repo.getBooking(b.id)) || updated, cancellation: { ...c, hours_before: hrs }, refund };
+}
+
+/** Owner approved a refund: pay back through the provider when possible, else ask the owner to transfer. */
+export async function approveRefund(deps, refund, settings) {
+  const payment = refund.payment_id ? await deps.repo.getPayment(refund.payment_id) : null;
+  const provider = payment ? deps.providers[payment.provider] : null;
+  if (provider && provider.automatic && payment.provider_ref) {
+    const r = await provider.refund({ provider_ref: payment.provider_ref, amount: refund.amount });
+    if (r.ok) {
+      const done = await deps.repo.updateRefund(refund.id, { status: 'refunded', provider_refund_ref: r.ref, done_at: nowIso() });
+      const b = await deps.repo.getBooking(refund.booking_id);
+      if (b) await deps.repo.updateBooking(b.id, { refund_paid: (b.refund_paid || 0) + refund.amount, updated_at: nowIso() });
+      await audit(deps.repo, 'system', refund.booking_id, 'refund', `คืนเงิน ${baht(refund.amount)} บาทผ่าน ${payment.provider} แล้ว (${refund.id})`);
+      if (refund.line_user_id) await deps.line.push(refund.line_user_id, `คืนเงิน ${baht(refund.amount)} บาท สำหรับนัด ${refund.code} แล้วค่ะ เงินจะเข้าบัญชีตามรอบของธนาคาร`);
+      return done;
+    }
+    const failed = await deps.repo.updateRefund(refund.id, { status: 'to_transfer', note: 'คืนผ่านระบบไม่สำเร็จ ต้องโอนเอง: ' + String(r.error || '').slice(0, 200) });
+    await notifyOwner(deps, settings, `⚠️ คืนเงิน ${refund.code} ${baht(refund.amount)} บาทผ่านระบบไม่สำเร็จ กรุณาโอนคืนเองแล้วกด "โอนคืนแล้ว" ในหลังบ้าน`);
+    return failed;
+  }
+  const t = await deps.repo.updateRefund(refund.id, { status: 'to_transfer', note: 'ชำระด้วยพร้อมเพย์ธรรมดา โอนคืนเองแล้วกด "โอนคืนแล้ว"' });
+  if (refund.line_user_id) await deps.line.push(refund.line_user_id, `อนุมัติคืนเงิน ${baht(refund.amount)} บาท สำหรับนัด ${refund.code} แล้วค่ะ จะโอนคืนภายใน 3 วันทำการ`);
+  return t;
 }

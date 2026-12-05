@@ -2,7 +2,8 @@
 // events in the background (Lambda: async invoke of the agent function; dev: a detached promise).
 import { json, fail, siteOrigin } from '../lib/http.js';
 import { verifyLineSignature } from '../lib/line.js';
-import { loadSettings, saveSettings } from '../lib/settings.js';
+import { loadSettings, saveSettings, ownerIds } from '../lib/settings.js';
+import { decideApproval, APPROVAL_STATUS } from '../lib/approvals.js';
 import { notifyOwner } from '../lib/line.js';
 import { handleText, greeting } from './agent.js';
 
@@ -51,14 +52,17 @@ async function processEvent(deps, ev) {
     await deps.line.reply(ev.replyToken, userId, greeting(deps.brand));
     return { type: 'follow' };
   }
+  if (ev.type === 'postback') return handlePostback(deps, settings, ev, userId);
   if (ev.type !== 'message') return { skipped: ev.type };
   const m = ev.message || {};
   if (m.type === 'text') {
     const r = await handleText(deps, { userId, text: m.text || '' });
-    await deps.line.reply(ev.replyToken, userId, r.messages);
+    if (r.messages.length) await deps.line.reply(ev.replyToken, userId, r.messages); // silent while the owner handles a complaint
     return { type: 'text', path: r.path };
   }
   if (m.type === 'image') {
+    const conv = await deps.repo.getConversation(userId);
+    if (conv.state && conv.state.owner_handling_until && Date.parse(conv.state.owner_handling_until) > Date.now()) return { type: 'image', path: 'owner_handling' };
     // Most images are payment slips. The owner checks static PromptPay slips by hand.
     const mine = (await deps.repo.listBookingsByLineUser(userId)).filter((b) => b.status === 'confirmed').map((b) => b.code);
     await notifyOwner(deps, settings, `🧾 ลูกค้าส่งรูป (อาจเป็นสลิป) ใน LINE${mine.length ? ` นัดรอชำระ: ${mine.join(', ')}` : ''}\nเปิดดูใน LINE OA Manager แล้วกด "ชำระแล้ว" ในหลังบ้าน`);
@@ -67,4 +71,27 @@ async function processEvent(deps, ev) {
   }
   await deps.line.reply(ev.replyToken, userId, 'ตอนนี้ตอบได้เฉพาะข้อความตัวอักษรค่ะ พิมพ์บอกได้เลยค่ะ');
   return { type: m.type };
+}
+
+/**
+ * Owner pressed อนุมัติ / ไม่อนุมัติ on an approval card. Accepted only from the owner LINE userIds in
+ * settings; the postback carries just the approval id, so the decision is applied to the stored record
+ * (which must still be pending), never to anything else in the data.
+ */
+async function handlePostback(deps, settings, ev, userId) {
+  if (!ownerIds(settings).includes(userId)) {
+    console.warn('postback from a non-owner ignored');
+    return { type: 'postback', ignored: 'not owner' };
+  }
+  const q = new URLSearchParams(String((ev.postback && ev.postback.data) || ''));
+  const id = q.get('apr');
+  const d = q.get('d');
+  if (!/^APR-\d{6,}$/.test(id || '') || !['approve', 'reject'].includes(d)) return { type: 'postback', ignored: 'bad data' };
+  const r = await decideApproval(deps, id, { decision: d, by: `owner-line:${userId}` });
+  let text;
+  if (r.notFound) text = `ไม่พบรายการ ${id}`;
+  else if (r.already) text = `${id} ตัดสินไปแล้ว: ${APPROVAL_STATUS[r.approval.status]}${r.approval.decided_by ? ' (' + (r.approval.decided_by.startsWith('owner-line') ? 'ทาง LINE' : r.approval.decided_by) + ')' : ''}`;
+  else text = `บันทึกแล้ว: ${APPROVAL_STATUS[r.approval.status]} ${r.approval.booking_code || ''} (${id})`.trim();
+  await deps.line.reply(ev.replyToken, userId, text);
+  return { type: 'postback', approval: id, already: !!r.already, status: r.approval ? r.approval.status : null };
 }

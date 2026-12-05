@@ -4,6 +4,7 @@ import { hit, peek, clear } from '../lib/ratelimit.js';
 import { loadSettings, saveSettings, validateSettings } from '../lib/settings.js';
 import { STATUS, audit, withMoney, purposeLabel } from '../lib/bookings.js';
 import { withAssistantNames } from './admin-bookings.js';
+import { decideApproval, APPROVAL_STATUS, APPROVAL_TYPES } from '../lib/approvals.js';
 import { toCsv, csvResponse } from '../lib/csv.js';
 import { ledger, computeMoney, cancellationFor } from '../../../web/src/shared/pricing.js';
 import { bkkToday, addDays, isYmd, isTime, normalizePhone, PURPOSES } from '../../../web/src/shared/booking-rules.js';
@@ -42,6 +43,24 @@ export async function logout() {
   return json({ ok: true }, 200, { 'Set-Cookie': clearCookie() });
 }
 
+// ---------- approvals ----------
+export async function listApprovals({ repo, url }) {
+  const status = url.searchParams.get('status');
+  let list = await repo.listApprovals(APPROVAL_STATUS[status] ? { status } : {});
+  if (!APPROVAL_STATUS[status]) list = list.reverse().slice(0, 100);
+  const refunds = Object.fromEntries((await repo.listRefunds()).map((r) => [r.id, r]));
+  return json({ ok: true, approvals: list.map((a) => ({ ...a, status_label: APPROVAL_STATUS[a.status], type_label: APPROVAL_TYPES[a.type], refund: a.refund_id ? refunds[a.refund_id] || null : null })), statuses: APPROVAL_STATUS, types: APPROVAL_TYPES });
+}
+
+export async function decide(ctx) {
+  const body = await readJson(ctx.request);
+  if (!['approve', 'reject'].includes(body.decision)) return fail(400, 'เลือกอนุมัติหรือไม่อนุมัติ');
+  const r = await decideApproval(ctx, ctx.params.apr, { decision: body.decision, by: 'admin', note: String(body.note || '').slice(0, 300) });
+  if (r.notFound) return fail(404, 'ไม่พบรายการ');
+  if (r.already) return fail(409, `รายการนี้ตัดสินไปแล้ว (${APPROVAL_STATUS[r.approval.status]})`, { approval: r.approval });
+  return json({ ok: true, approval: r.approval });
+}
+
 export async function session({ repo, brand }) {
   const s = await loadSettings(repo, brand);
   return json({ ok: true, today: bkkToday(), line_id: s.line_id, promptpay_id: s.promptpay_id, purposes: PURPOSES, brand: brand.brandTh });
@@ -63,8 +82,9 @@ export async function dashboard({ repo }) {
   const today = bkkToday();
   const week = addDays(today, 7);
   const month = monthOf(today);
+  const approvalsPending = await repo.listApprovals({ status: 'pending' });
   const [all, assistants, exps, refunds] = await Promise.all([
-    repo.listBookings(), repo.listAssistants(), repo.listExpenses({ from: month + '-01', to: month + '-31' }), repo.listRefunds({ status: 'pending_owner' }),
+    repo.listBookings(), repo.listAssistants(), repo.listExpenses({ from: month + '-01', to: month + '-31' }), repo.listRefunds({ status: 'to_transfer' }),
   ]);
   const rows = await withAssistantNames(repo, all);
   const schedule = rows.filter((b) => b.date >= today && b.date <= week && b.status !== 'cancelled');
@@ -93,13 +113,14 @@ export async function dashboard({ repo }) {
     unassigned: unassigned.map(withMoney),
     followups, insurance,
     refunds_pending: refunds.sort((a, b) => a.created_at.localeCompare(b.created_at)),
+    approvals_pending: approvalsPending,
   });
 }
 
-/** Owner confirms a queued refund was transferred by hand. */
+/** Owner confirms an approved refund was transferred by hand. */
 export async function markRefundDone({ request, repo, params }) {
   await readJson(request);
-  const list = await repo.listRefunds({ status: 'pending_owner' });
+  const list = await repo.listRefunds({ status: 'to_transfer' });
   const r = list.find((x) => x.id === params.ref);
   if (!r) return fail(404, 'ไม่พบรายการคืนเงิน');
   await repo.updateRefund(r.id, { status: 'manual_done', done_at: nowIso() });
