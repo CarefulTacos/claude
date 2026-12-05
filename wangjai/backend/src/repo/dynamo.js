@@ -16,6 +16,7 @@
 //   agent turn   PK=TURN#<turnId>         SK=STATE                    state, effects, transcript, version, ttl (1 day)
 //   chat log     PK=CHATLOG#<YYYY-MM-DD>  SK=<iso>#<ref>              one LINE reply, for the nightly auditor, ttl (35 days)
 //   audit report PK=AUDITREPORT           SK=<YYYY-MM-DD>             nightly auditor result
+//   record       PK=REC#<type>            SK=<id>                     training, application, … (optional ttl)
 //   idempotency  PK=ONCE#<key>            SK=ONCE                     ttl
 // Capacity is enforced with the DAY item inside the same transaction as the booking write, so two
 // bookings racing for the last slot cannot both succeed.
@@ -249,6 +250,25 @@ export function dynamoRepo(doc, table, { prefix = 'WJ' } = {}) {
       await send(new PutCommand({ TableName: T, Item: { ...report, date, PK: 'AUDITREPORT', SK: date, entity: 'auditreport', ttl: Math.floor(Date.now() / 1000) + 400 * 86400 } }));
     },
     async getAuditReport(date) { return strip(await getItem('AUDITREPORT', date)); },
+
+    async getRecord(type, id) { return strip(await getItem(`REC#${type}`, String(id))); },
+    async putRecord(type, id, obj, { ttlDays, expectVersion } = {}) {
+      const version = (Number(obj.version) || 0) + 1;
+      const Item = { ...obj, id: String(id), version, PK: `REC#${type}`, SK: String(id), entity: `rec:${type}`, ...(ttlDays ? { ttl: Math.floor(Date.now() / 1000) + ttlDays * 86400 } : {}) };
+      try {
+        await send(new PutCommand({
+          TableName: T, Item,
+          ...(expectVersion === undefined ? {} : expectVersion === null
+            ? { ConditionExpression: 'attribute_not_exists(PK)' }
+            : { ConditionExpression: 'version = :v', ExpressionAttributeValues: { ':v': expectVersion } }),
+        }));
+      } catch (err) { if (err.name === 'ConditionalCheckFailedException') return null; throw err; }
+      return strip(Item);
+    },
+    async listRecords(type) {
+      return (await queryAll({ KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': `REC#${type}` } })).map(strip);
+    },
+    async deleteRecord(type, id) { await send(new DeleteCommand({ TableName: T, Key: { PK: `REC#${type}`, SK: String(id) } })); },
 
     async createPayment(p) {
       const id = `PAY-${String(await nextId('payment')).padStart(6, '0')}`;

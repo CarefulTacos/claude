@@ -8,7 +8,7 @@ export function memoryRepo({ prefix = 'WJ' } = {}) {
   const seq = { booking: 0, assistant: 0, expense: 0, payment: 0, refund: 0, audit: 0, approval: 0 };
   const bookings = new Map(), assistants = new Map(), expenses = new Map(), payments = new Map(), refunds = new Map(), approvals = new Map();
   const auditLog = [], rate = new Map(), convs = new Map(), once = new Map();
-  const turns = new Map(), chatLogs = [], auditReports = new Map();
+  const turns = new Map(), chatLogs = [], auditReports = new Map(), records = new Map();
 
   const activeOn = (date, exceptId) => [...bookings.values()].filter((b) => b.date === date && isActive(b) && b.id !== exceptId).length;
 
@@ -96,6 +96,18 @@ export function memoryRepo({ prefix = 'WJ' } = {}) {
     async listChatLogs(date) { return chatLogs.filter((e) => e.date === date).map(clone); },
     async saveAuditReport(date, report) { auditReports.set(date, clone(report)); },
     async getAuditReport(date) { return clone(auditReports.get(date) || null); },
+    async getRecord(type, id) { return clone(records.get(`${type}#${id}`) || null); },
+    async putRecord(type, id, obj, { expectVersion } = {}) {
+      const key = `${type}#${id}`;
+      const cur = records.get(key);
+      if (expectVersion === null && cur) return null;
+      if (expectVersion !== undefined && expectVersion !== null && (!cur || cur.version !== expectVersion)) return null;
+      const x = { ...clone(obj), id: String(id), version: (Number(obj.version) || 0) + 1 };
+      records.set(key, x);
+      return clone(x);
+    },
+    async listRecords(type) { return [...records.entries()].filter(([k]) => k.startsWith(type + '#')).map(([, v]) => clone(v)); },
+    async deleteRecord(type, id) { records.delete(`${type}#${id}`); },
 
     async createPayment(p) { const id = `PAY-${String(++seq.payment).padStart(6, '0')}`; const x = { ...clone(p), id }; payments.set(id, x); return clone(x); },
     async getPayment(id) { return clone(payments.get(id) || null); },

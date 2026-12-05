@@ -1,5 +1,6 @@
 // Entry point for the four agents on Amazon Bedrock AgentCore Runtime (NODE_22, direct code deployment).
-// One bundle, four runtimes: AGENT_ROLE picks concierge | reviewer | owner_brief | auditor.
+// One bundle, nine runtimes: AGENT_ROLE picks concierge | reviewer | owner_brief | auditor | trainer |
+// coordinator | recruiter | bookkeeper | marketer.
 // Built with Strands Agents (TypeScript SDK) and the AgentCore SDK's runtime server (/invocations, /ping).
 // Tools are never local: every tool call goes through this agent's own AgentCore Gateway (IAM auth),
 // where AgentCore Policy and the tools Lambda check it.
@@ -11,6 +12,7 @@ import { TOOL_SPECS } from '../agent/tools.js';
 import { GATEWAY_TARGETS } from './gateway-tools.js';
 import { gatewayClient, sigv4Signer, TOOL_NAME_DELIMITER } from './client.js';
 import { brandFromEnv } from '../lib/brand.js';
+import { STAFF_TASKS, runStaffTask } from '../agent/staff.js';
 import {
   reviewerActionPrompt, reviewerReplyPrompt, ownerBriefPrompt, auditorPrompt, normalizeVerdict, normalizeAudit, taskMessage,
 } from '../agent/team.js';
@@ -27,10 +29,10 @@ async function gw() {
   return gateway;
 }
 
-function model({ temperature, maxTokens }) {
+function model({ temperature, maxTokens, guardrail = true }) {
   return new BedrockModel({
     modelId: env.MODEL_ID, region: REGION, temperature, maxTokens,
-    ...(env.GUARDRAIL_ID ? { guardrailConfig: { guardrailIdentifier: env.GUARDRAIL_ID, guardrailVersion: env.GUARDRAIL_VERSION || 'DRAFT' } } : {}),
+    ...(guardrail && env.GUARDRAIL_ID ? { guardrailConfig: { guardrailIdentifier: env.GUARDRAIL_ID, guardrailVersion: env.GUARDRAIL_VERSION || 'DRAFT' } } : {}),
   });
 }
 
@@ -100,7 +102,21 @@ const VerdictAction = z.object({ verdict: z.enum(['pass', 'confirm', 'hold']), r
 const VerdictReply = z.object({ verdict: z.enum(['pass', 'revise', 'block']), reasons: z.array(z.string()).max(5) });
 const AuditOut = z.object({ summary: z.string(), flags: z.array(z.object({ ref: z.string(), severity: z.enum(['high', 'medium', 'low']), issue: z.string(), suggestion: z.string() })).max(30) });
 
+/** Back-office tasks (staff.js): one model call, JSON answer normalised by the same code as direct mode. */
+async function staffTask(req) {
+  const role = req.role;
+  return runStaffTask(async (task, system, input) => {
+    const { image: _image, ...rest } = input || {}; // images (payment slips) are read in Bangkok, never sent here
+    const agent = new Agent({
+      model: model({ temperature: task.temperature, maxTokens: task.maxTokens, guardrail: !!task.guardrail }),
+      systemPrompt: system, printer: false, name: `${role}_${req.kind}`,
+    });
+    return textOf(await agent.invoke(taskMessage(rest)));
+  }, brand, role, req.kind, req.input || {});
+}
+
 async function reviewer(req) {
+  if (STAFF_TASKS.reviewer[req.kind]) return staffTask(req);
   const kind = req.kind === 'action' ? 'action' : 'reply';
   const agent = new Agent({
     model: model({ temperature: 0, maxTokens: 600 }), printer: false, name: 'reviewer',
@@ -127,7 +143,10 @@ async function auditor(req) {
   return normalizeAudit(result.structuredOutput || textOf(result));
 }
 
-export const ROLES = { concierge, reviewer, owner_brief: ownerBrief, auditor };
+export const ROLES = {
+  concierge, reviewer, owner_brief: ownerBrief, auditor,
+  trainer: staffTask, coordinator: staffTask, recruiter: staffTask, bookkeeper: staffTask, marketer: staffTask,
+};
 
 /** The request handler, exported for tests. Each runtime only serves its own role. */
 export async function handle(req) {

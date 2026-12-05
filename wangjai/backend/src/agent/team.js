@@ -5,8 +5,11 @@
 //   auditor      reads yesterday's chats at night and lists mistakes for the 07:00 digest
 // Prompts and output parsing live here so the in-Lambda version (directAgents) and the AgentCore
 // Runtime version (backend/src/agentcore/runtime.mjs) behave the same way.
+// Back-office agents (trainer, coordinator, recruiter, bookkeeper, marketer) are in staff.js.
 // None of these agents can approve anything: they can only stop, ask, or advise. Rules that matter
 // (prices, refunds, consent, ownership, approvals) stay in code.
+
+import { runStaffTask } from './staff.js';
 
 export const AGENT_ROLES = ['concierge', 'reviewer', 'owner_brief', 'auditor'];
 
@@ -151,6 +154,22 @@ export function directAgents({ bedrock, brand, modelId, reviewerModelId, guardra
     },
     async audit(input) {
       return normalizeAudit(await call(reviewModel, auditorPrompt(brand), input, 2000));
+    },
+    /** Back-office agents (staff.js): trainer, coordinator, recruiter, bookkeeper, marketer, reviewer grading. */
+    async staff(role, kind, input) {
+      return runStaffTask(async (task, system, data) => {
+        const { image, ...rest } = data || {};
+        const content = [
+          ...(task.image && image && image.bytes ? [{ image: { format: image.format || 'jpeg', source: { bytes: Buffer.from(image.bytes, 'base64') } } }] : []),
+          { text: taskMessage(rest) },
+        ];
+        const res = await bedrock.converse({
+          modelId: task.model === 'reviewer' ? reviewModel : modelId, system: [{ text: system }], messages: [{ role: 'user', content }],
+          inferenceConfig: { maxTokens: task.maxTokens, temperature: task.temperature },
+          ...(task.guardrail && guardrail && guardrail.id ? { guardrailConfig: { guardrailIdentifier: guardrail.id, guardrailVersion: guardrail.version || 'DRAFT', trace: 'disabled' } } : {}),
+        });
+        return converseText(res);
+      }, brand, role, kind, input);
     },
   };
 }

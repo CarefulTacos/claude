@@ -26,6 +26,8 @@
 //               (one LINE message handled by the AgentCore concierge: state + effects shared with the tools Lambda, 1 day TTL)
 // chat log      addChatLog({ date, at, ref, ... }), listChatLogs(date) -> entries of that Bangkok date (35 days TTL)
 // audit reports saveAuditReport(date, report), getAuditReport(date) -> report|null
+// records       getRecord(type, id), putRecord(type, id, obj, { ttlDays, expectVersion }) -> obj (version+1) | null on conflict,
+//               listRecords(type), deleteRecord(type, id)   (training progress, job applications, …)
 
 export const CONVERSATION_TTL_DAYS = 30;
 export const MAX_TURNS = 20;

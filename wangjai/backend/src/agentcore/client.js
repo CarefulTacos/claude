@@ -56,6 +56,11 @@ export function agentCoreAgents({ invoke, arns }) {
     review: (kind, input, ctx = {}) => invoke(arns.reviewer, { role: 'reviewer', kind, input, turnId: ctx.turnId || null }, { sessionId: ctx.turnId, userId: 'reviewer' }),
     brief: (input, ctx = {}) => invoke(arns.owner_brief, { role: 'owner_brief', input }, { sessionId: `brief-${ctx.approvalId || crypto.randomUUID()}`, userId: 'owner' }),
     audit: (input, ctx = {}) => invoke(arns.auditor, { role: 'auditor', input }, { sessionId: `audit-${ctx.date || ''}-${crypto.randomUUID()}`, userId: 'auditor' }),
+    /** Back-office agents. Runs on that role's runtime; reviewer grading/checks run on the reviewer runtime. */
+    staff: (role, kind, input, ctx = {}) => {
+      if (!arns[role]) throw new Error(`no AgentCore runtime for ${role}`);
+      return invoke(arns[role], { role, kind, input }, { sessionId: ctx.sessionId || `${role}-${kind}-${crypto.randomUUID()}`, userId: ctx.userId || role });
+    },
   };
 }
 
