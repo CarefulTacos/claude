@@ -488,6 +488,68 @@ try {
   const avail = await (await fetch(BASE + '/api/availability')).json();
   check('raising capacity re-opens the full day', !avail.full.includes(D2), JSON.stringify(avail.full));
   await noOverflow(page, 'settings 390px');
+  check('settings shows back-office agent toggles', await page.isVisible('#sf [name=agents_manager_enabled]'));
+
+  // ===== job application → hire → staff portal =====
+  await page.goto(BASE + '/apply.html');
+  await page.waitForSelector('#questions textarea');
+  await page.click('#send');
+  await page.waitForFunction(() => document.querySelector('#err-nickname').textContent.length > 0);
+  check('apply: missing fields shown', (await page.textContent('#err-nickname')).length > 0);
+  await page.fill('[name=nickname]', 'มะลิ'); await page.fill('[name=full_name]', 'มะลิ ทดสอบ'); await page.fill('[name=phone]', '0833334444');
+  await page.selectOption('#district', 'คลองเตย');
+  await page.check('input[name=wd][value="1"]'); await page.check('input[name=wd][value="3"]');
+  for (const t of await page.$$('#questions textarea')) await t.fill('ปฏิเสธอย่างสุภาพ แล้วโทรแจ้งญาติและเจ้าของทันที');
+  await page.check('[name=consent]');
+  await shot(page, 'apply-390.png');
+  await page.click('#send');
+  await page.waitForSelector('#done:not([hidden])');
+  check('apply: application sent', await page.isVisible('#done'));
+  await noOverflow(page, 'apply 390px');
+
+  await page.goto(BASE + '/admin/#/applications');
+  await page.waitForSelector('[data-app]');
+  check('admin lists the application', (await page.textContent('[data-app]')).includes('มะลิ'));
+  await page.click('[data-app] [data-hire]');
+  await page.click('[data-app] [data-yes]');
+  await page.waitForSelector('[data-app] code');
+  const portal = (await page.textContent('[data-app] code')).trim();
+  check('hire returns a personal portal link', /\/staff\/#k=[A-Za-z0-9_-]{30,}$/.test(portal), portal);
+  await shot(page, 'admin-applications-390.png');
+  await noOverflow(page, 'applications 390px');
+
+  const staff = await mobile.newPage();
+  staff.on('pageerror', (e) => consoleErrors.push('staff: ' + e.message));
+  await staff.goto(BASE + new URL(portal).pathname + new URL(portal).hash);
+  await staff.waitForSelector('[data-mod]');
+  check('portal removes the token from the address bar', !(await staff.evaluate(() => location.hash)).includes('k='));
+  check('portal greets the trainee', (await staff.textContent('#app')).includes('มะลิ'));
+  await shot(staff, 'staff-training-390.png');
+  await noOverflow(staff, 'staff portal 390px');
+  await staff.click('[data-mod]');
+  await staff.waitForSelector('#quiz');
+  for (const f of await staff.$$('#quiz fieldset')) await (await f.$('input[type=radio]')).check();
+  await staff.click('#quiz button[type=submit]');
+  await staff.waitForFunction(() => document.querySelector('#qres').textContent.length > 0);
+  check('quiz graded in portal', /ถูก|ผ่าน/.test(await staff.textContent('#qres')), await staff.textContent('#qres'));
+  await shot(staff, 'staff-module-390.png');
+  await staff.click('#back');
+  await staff.waitForSelector('[data-tab=jobs]');
+  await staff.click('[data-tab=jobs]');
+  await staff.waitForSelector('.empty, [data-job]');
+  check('trainee jobs tab loads', true);
+  await staff.reload();
+  await staff.waitForSelector('[data-tab]');
+  check('portal remembers the link after reload', (await staff.textContent('#who')).includes('มะลิ'));
+  r = await staff.evaluate(async () => (await fetch('/api/staff/me', { headers: { Authorization: 'Bearer wrong-token-0123456789abcdef' } })).status);
+  eq('portal rejects a wrong token', r, 401);
+  await staff.click('#logout');
+  check('portal logout forgets the link', (await staff.textContent('#app')).includes('ออกจากระบบแล้ว'));
+  await staff.close();
+
+  await page.goto(BASE + '/admin/#/assistants');
+  await page.waitForSelector('.item');
+  check('trainee shows training chip in assistants list', (await page.textContent('#view, main')).includes('กำลังเทรน'));
 
   // ===== logout + rate limit =====
   await page.goto(BASE + '/admin/#/');

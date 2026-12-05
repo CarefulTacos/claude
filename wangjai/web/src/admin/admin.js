@@ -355,6 +355,17 @@ function renderBooking(d) {
       <div class="savebar"><button class="btn" type="submit" id="save">บันทึก</button><span class="small muted">ระบบคำนวณเงินใหม่ทุกครั้งที่บันทึก</span></div>
     </form>
 
+    ${b.assistant_id || b.shadow_assistant_id || b.checkin_at ? html`<section class="card"><h2>หน้างาน (จากพอร์ทัลผู้ช่วย)</h2>
+      <dl class="facts">
+        <dt>ผู้ช่วยยืนยันงาน</dt><dd>${b.assistant_confirmed_at ? fmtTs(b.assistant_confirmed_at) : html`<span style="color:var(--marigold)">ยังไม่ยืนยัน</span>`}</dd>
+        ${b.shadow_assistant_id ? html`<dt>ผู้ช่วยใหม่ (งานคู่)</dt><dd>${(d.assistants.find((a) => a.id === b.shadow_assistant_id) || {}).nickname || '#' + b.shadow_assistant_id}${b.shadow_signoff ? ` · รุ่นพี่ประเมิน: ${b.shadow_signoff.passed ? 'ผ่าน' : 'ยังไม่ผ่าน'}${b.shadow_signoff.note ? ' — ' + b.shadow_signoff.note : ''}` : ' · รอรุ่นพี่ประเมิน'}</dd>` : ''}
+        <dt>เช็กอิน</dt><dd>${fmtTs(b.checkin_at) || '-'}</dd>
+        <dt>เช็กเอาต์</dt><dd>${fmtTs(b.checkout_at) || '-'}${b.actual_end ? ` (เสร็จจริง ${b.actual_end})` : ''}</dd>
+        ${b.transport_reported != null && b.transport_reported !== '' ? html`<dt>ค่ารถที่ผู้ช่วยแจ้ง</dt><dd>${baht(b.transport_reported)} บาท <span class="small muted">(ตรวจใบเสร็จก่อนกรอก "ค่ารถตามจริง")</span></dd>` : ''}
+        ${b.checkout_note ? html`<dt>บันทึกผู้ช่วย</dt><dd style="white-space:pre-line">${b.checkout_note}</dd>` : ''}
+        ${b.family_report_status ? html`<dt>รายงานถึงครอบครัว</dt><dd>${{ sent: 'ส่งทาง LINE แล้ว', owner: 'ไม่ผ่านผู้ตรวจ ส่งให้คุณตรวจเอง', no_line: 'ครอบครัวไม่มี LINE ส่งให้คุณแทน', working: 'กำลังเรียบเรียง' }[b.family_report_status] || b.family_report_status}</dd>` : ''}
+      </dl></section>` : ''}
+
     <div class="two">
       <section class="card"><h2>ธุระ</h2>
       <dl class="facts"><dt>ประเภท</dt><dd>${purposeChip(b)}</dd><dt>ปลายทาง</dt><dd>${b.destination} เวลา ${b.start_time}</dd>
@@ -480,6 +491,7 @@ async function calendar(params) {
 
 // ---------- assistants ----------
 const A_STATUS = { active: 'พร้อมรับงาน', paused: 'พัก', left: 'เลิกแล้ว' };
+const T_STATUS = { training: 'กำลังเทรน', awaiting_approval: 'เทรนครบ รออนุมัติ', awaiting_shadow: 'รองานคู่รุ่นพี่', ready: 'ผ่านการเทรน' };
 const WD = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
 async function assistants() {
   const d = await api('assistants');
@@ -488,7 +500,7 @@ async function assistants() {
     <div class="page-head"><h1>ผู้ช่วย</h1><a class="btn sm" href="#/assistant/new">+ เพิ่มผู้ช่วย</a></div>
     ${listOr(d.assistants, (a) => html`<a class="item" href="#/assistant/${a.id}">
       <span class="when">${A_STATUS[a.status]}</span>
-      <span class="main"><b>${a.nickname}</b> ${a.full_name ? '· ' + a.full_name : ''}<br>
+      <span class="main"><b>${a.nickname}</b> ${a.full_name ? '· ' + a.full_name : ''} ${a.training_status && a.training_status !== 'ready' ? html`<span class="chip new">${T_STATUS[a.training_status] || a.training_status}</span>` : ''} ${a.has_portal ? html`<span class="small muted">· มีลิงก์พอร์ทัล</span>` : ''}<br>
         <span class="small muted">${a.phone || '-'} · เขต${a.district || '-'} · ว่าง ${String(a.weekdays || '').split(',').filter(Boolean).map((x) => WD[x]).join(' ')}</span></span>
       <span class="side-info small">${a.jobs} งาน
         ${a.insurance_expiry ? html`<span style="${a.insurance_expiry <= soon ? 'color:var(--danger)' : ''}">ประกันถึง ${thDate(a.insurance_expiry, false)}</span>` : html`<span style="color:var(--danger)">ไม่มีข้อมูลประกัน</span>`}
@@ -513,6 +525,7 @@ async function assistantForm(id) {
         <label>LINE <input type="text" name="line_id" value="${a.line_id}"></label>
         <label>เขตที่อยู่ <input type="text" name="district" value="${a.district}"></label>
         <label>สถานะ <select name="status">${Object.entries(A_STATUS).map(([k, v]) => html`<option value="${k}" ${a.status === k ? 'selected' : ''}>${v}</option>`)}</select></label>
+        <label>การเทรน <span class="hint">คนใหม่ให้เริ่มที่ "กำลังเทรน"</span><select name="training_status">${Object.entries(T_STATUS).map(([k, v]) => html`<option value="${k}" ${(a.training_status || 'ready') === k ? 'selected' : ''}>${v}</option>`)}</select></label>
         <label>วันที่อบรม <input type="date" name="trained_date" value="${a.trained_date || ''}"></label>
         <label>ประกันหมดอายุ <input type="date" name="insurance_expiry" value="${a.insurance_expiry || ''}"></label>
         <label>รับงานตั้งแต่ <span class="hint">ว่าง = ทั้งวัน</span><input type="time" name="avail_from" value="${a.avail_from || ''}"></label>
@@ -522,7 +535,24 @@ async function assistantForm(id) {
       <label class="check"><input type="checkbox" name="background_checked" ${a.background_checked ? 'checked' : ''}> ตรวจประวัติอาชญากรรมแล้ว</label>
       <label>บันทึก <textarea name="notes">${a.notes}</textarea></label>
     </fieldset>
-    <div class="savebar"><button class="btn" type="submit">บันทึก</button>${id !== 'new' ? html`<button class="btn ghost" type="button" id="del">ลบ</button>` : ''}</div></form>`);
+    <div class="savebar"><button class="btn" type="submit">บันทึก</button>${id !== 'new' ? html`<button class="btn ghost" type="button" id="del">ลบ</button>` : ''}</div></form>
+    ${id !== 'new' ? html`<section class="card stack" style="margin-top:16px"><h2>ลิงก์พอร์ทัลผู้ช่วย</h2>
+      <p class="small muted">ลิงก์ส่วนตัวสำหรับเรียน ทำแบบทดสอบ ดูงาน และเช็กอิน/เช็กเอาต์ ${a.has_portal ? html`· มีลิงก์ที่ใช้ได้ถึง ${thDate(String(a.portal_token_expires).slice(0, 10), false)}` : '· ยังไม่มีลิงก์'}
+        ระบบแสดงลิงก์ครั้งเดียว ส่งให้ผู้ช่วยทาง LINE ส่วนตัว · สร้างใหม่ = ลิงก์เก่าใช้ไม่ได้ทันที</p>
+      <div class="row"><button class="btn sm" type="button" id="portal-new">${a.has_portal ? 'สร้างลิงก์ใหม่' : 'สร้างลิงก์'}</button>${a.has_portal ? html`<button class="btn ghost sm" type="button" id="portal-off">ปิดลิงก์</button>` : ''}</div>
+      <div id="portal-link"></div></section>` : ''}`);
+  const pn = $('#portal-new');
+  if (pn) pn.onclick = guard(async () => {
+    const r = await api(`assistants/${id}/portal-link`, { method: 'POST', body: {} });
+    $('#portal-link').innerHTML = html`<div class="note stack"><code style="word-break:break-all">${r.link}</code><button class="btn sm" type="button" id="portal-copy">คัดลอกลิงก์</button></div>`.s;
+    $('#portal-copy').onclick = () => copyText(r.link, $('#portal-copy'));
+  });
+  const po = $('#portal-off');
+  if (po) po.onclick = () => confirmInline(po, 'ปิดลิงก์นี้? ผู้ช่วยจะเข้าพอร์ทัลไม่ได้จนกว่าจะสร้างใหม่', async () => {
+    await api(`assistants/${id}/portal-link`, { method: 'DELETE' });
+    toast('ปิดลิงก์แล้ว');
+    assistantForm(id);
+  }, 'ปิดลิงก์');
   $('#af').addEventListener('submit', guard(async (ev) => {
     ev.preventDefault();
     const o = formData(ev.target);
@@ -738,6 +768,14 @@ async function settings() {
         <label class="check"><input type="checkbox" name="agents_owner_brief_enabled" ${s.agents_owner_brief_enabled !== false ? 'checked' : ''}> ผู้ช่วยเจ้าของ (AI) ส่งความเห็นความเสี่ยงต่อท้ายการ์ดอนุมัติ</label>
         <label class="check"><input type="checkbox" name="agents_audit_enabled" ${s.agents_audit_enabled !== false ? 'checked' : ''}> ผู้ตรวจย้อนหลัง (AI) อ่านแชตเมื่อวาน (ปิดเบอร์แล้ว) สรุปไว้ในรายงาน 07:00</label>
         <p class="small muted">ถ้าผู้ตรวจตอบไม่ได้หรือไม่แน่ใจ ระบบจะพักเรื่องไว้ให้เจ้าของตรวจ (ไม่ทำต่อเอง) ปิดผู้ตรวจ = บอทตอบเร็วขึ้นแต่ไม่มีการตรวจซ้ำ</p></fieldset>
+      <fieldset><legend>ทีม AI หลังบ้าน</legend>
+        ${Object.entries(s.agents_paused || {}).filter(([k, p]) => s[k] === false && p && !p.cleared_at).map(([, p]) => html`<p class="alert small">⏸ ผู้จัดการ AI พักไว้เมื่อ ${fmtTs(p.at)}: ${p.reason} — ติ๊กกลับแล้วบันทึกเพื่อเปิดใช้</p>`)}
+        <label class="check"><input type="checkbox" name="agents_manager_enabled" ${s.agents_manager_enabled !== false ? 'checked' : ''}> ผู้จัดการ (AI) ดูทุกตัวทุกชั่วโมง พักตัวที่ล่ม และสรุปให้ทุกเช้า 07:10</label>
+        <label class="check"><input type="checkbox" name="agents_coordinator_enabled" ${s.agents_coordinator_enabled !== false ? 'checked' : ''}> ผู้ประสานงาน (AI) เรียบเรียงบันทึกผู้ช่วยเป็นรายงานถึงครอบครัว (ผ่านผู้ตรวจก่อนส่ง)</label>
+        <label class="check"><input type="checkbox" name="agents_recruiter_enabled" ${s.agents_recruiter_enabled !== false ? 'checked' : ''}> ผู้คัดกรองผู้สมัคร (AI) ให้คะแนนใบสมัคร (ไม่เห็นชื่อ เบอร์)</label>
+        <label class="check"><input type="checkbox" name="agents_bookkeeper_enabled" ${s.agents_bookkeeper_enabled !== false ? 'checked' : ''}> ผู้ช่วยบัญชี (AI) อ่านสลิปใน LINE (คุณกดยืนยันเสมอ) และสรุปค่าผู้ช่วยทุกวันจันทร์</label>
+        <label class="check"><input type="checkbox" name="agents_marketer_enabled" ${s.agents_marketer_enabled !== false ? 'checked' : ''}> ผู้ช่วยการตลาด (AI) ร่างโพสต์ทุกวันพฤหัส (ไม่โพสต์เอง)</label>
+        <p class="small muted">ผู้ฝึกสอน (AI) ในพอร์ทัลผู้ช่วยเปิดตลอด · ปิดตัวไหน งานส่วนนั้นจะส่งให้คุณทำเอง</p></fieldset>
       <div class="savebar"><button class="btn" type="submit">บันทึกการตั้งค่า</button><span class="err" id="sf-err"></span></div>
     </form>`);
   $('#add-pkg').onclick = () => {
@@ -764,9 +802,12 @@ async function settings() {
 }
 
 // ---------- approvals ----------
-const APPROVAL_TYPE = { booking: 'การจอง', refund: 'คืนเงิน', complaint: 'ข้อร้องเรียน' };
+const APPROVAL_TYPE = { booking: 'การจอง', refund: 'คืนเงิน', complaint: 'ข้อร้องเรียน', training: 'ผลการเทรน', applicant: 'ผู้สมัครงาน', slip: 'สลิปโอนเงิน' };
 const APPROVAL_LABEL = { pending: 'รออนุมัติ', approved: 'อนุมัติแล้ว', rejected: 'ไม่อนุมัติ' };
-const APPROVAL_BUTTONS = { booking: ['อนุมัติ', 'ไม่อนุมัติ'], refund: ['อนุมัติคืนเงิน', 'ไม่อนุมัติ'], complaint: ['รับเรื่องแล้ว', 'ไม่ใช่ข้อร้องเรียน'] };
+const APPROVAL_BUTTONS = {
+  booking: ['อนุมัติ', 'ไม่อนุมัติ'], refund: ['อนุมัติคืนเงิน', 'ไม่อนุมัติ'], complaint: ['รับเรื่องแล้ว', 'ไม่ใช่ข้อร้องเรียน'],
+  training: ['ให้ไปงานคู่รุ่นพี่', 'ให้เทรนเพิ่ม'], applicant: ['นัดสัมภาษณ์', 'ไม่รับ'], slip: ['ยืนยันรับเงิน', 'ไม่ใช่ / ตรวจเอง'],
+};
 const ACTORS = { admin: 'เจ้าของ', 'owner-line': 'เจ้าของ (LINE)', public: 'ลูกค้า (เว็บ)', 'line-bot': 'บอท LINE', system: 'ระบบ', opn: 'Opn' };
 const decidedBy = (by) => (by === 'admin' ? 'หลังบ้าน' : String(by || '').startsWith('owner-line') ? 'LINE' : by === 'system' ? 'ระบบ (หมดเวลา)' : by || '');
 function setBadge(n) {
@@ -835,6 +876,41 @@ async function pdpa() {
   $('#pf').addEventListener('submit', guard(async (ev) => { ev.preventDefault(); render(await api('pdpa?days=' + ev.target.days.value)); }));
 }
 
+// ---------- job applications (recruiter agent) ----------
+async function applications() {
+  const d = await api('applications');
+  const SC = { reliability: 'รับผิดชอบ', empathy: 'ใจเย็น', safety: 'ความปลอดภัย', availability: 'เวลาว่าง' };
+  const REC = { interview: 'น่านัดสัมภาษณ์', maybe: 'พิจารณา', decline: 'ไม่แนะนำ' };
+  const sc = (x) => (x.screen ? html`<p class="small">AI: ${Object.entries(SC).map(([k, v]) => `${v} ${x.screen.scores[k]}/5`).join(' · ')} — <b>${REC[x.screen.recommendation] || ''}</b></p>
+    <p class="small">${x.screen.summary}</p>
+    ${(x.screen.concerns || []).length ? html`<p class="small" style="color:var(--marigold)">ข้อกังวล: ${x.screen.concerns.join(' / ')}</p>` : ''}
+    ${(x.screen.interview_questions || []).length ? html`<p class="small muted">คำถามสัมภาษณ์: ${x.screen.interview_questions.join(' / ')}</p>` : ''}` : html`<p class="small muted">AI ยังไม่ได้ประเมิน</p>`);
+  mount(html`
+    <div class="page-head"><h1>ผู้สมัครงาน</h1><a class="small" href="/apply.html" target="_blank" rel="noopener">เปิดหน้าใบสมัคร ↗</a></div>
+    <p class="small muted">ใบสมัครเก็บ 180 วันแล้วลบเอง · AI ให้คะแนนจากคำตอบเท่านั้น คุณเป็นคนตัดสิน · "รับเข้าทำงาน" = สร้างผู้ช่วยสถานะกำลังเทรน พร้อมลิงก์พอร์ทัล</p>
+    ${d.applications.length ? html`<div class="stack">${d.applications.map((x) => html`<div class="card stack" data-app="${x.id}">
+      <div class="row" style="justify-content:space-between"><b>${x.nickname} · ${x.full_name}</b><span class="chip ${x.status === 'hired' ? 'paid' : x.status === 'declined' ? 'cancelled' : 'new'}">${x.status_label}</span></div>
+      <p class="small">${x.phone} · LINE ${x.line_id || '-'} · เขต${x.district} · ว่าง ${(x.weekdays || []).map((w) => WD[w]).join(' ')} ${x.avail_from || ''}${x.avail_to ? '–' + x.avail_to : ''} · สมัคร ${fmtTs(x.created_at)}</p>
+      ${sc(x)}
+      <details><summary class="small">คำตอบทั้งหมด</summary><div class="small stack" style="margin-top:8px">
+        <p><b>ประสบการณ์:</b> ${x.experience || '-'}</p><p><b>ทำไมอยากทำ:</b> ${x.why || '-'}</p>
+        ${(x.questions || []).map((q, i) => html`<p><b>${q}</b><br>${(x.answers || [])[i] || ''}</p>`)}</div></details>
+      <div class="row">${x.status !== 'hired' ? html`<button class="btn sm" type="button" data-hire>รับเข้าทำงาน</button>` : html`<a class="small" href="#/assistant/${x.assistant_id}">ดูผู้ช่วย</a>`}
+        <button class="btn ghost sm" type="button" data-del>ลบใบสมัคร</button></div>
+      <div data-out></div></div>`)}</div>` : html`<p class="empty">ยังไม่มีใบสมัคร</p>`}`);
+  for (const box of $$('[data-app]')) {
+    const hire = $('[data-hire]', box);
+    if (hire) hire.onclick = () => confirmInline(hire, 'รับคนนี้เป็นผู้ช่วย (เริ่มเทรน)?', async () => {
+      const r = await api(`applications/${box.dataset.app}/hire`, { method: 'POST', body: {} });
+      $('[data-out]', box).innerHTML = html`<div class="note stack"><p class="small">ส่งลิงก์นี้ให้ ${r.assistant.nickname} ทาง LINE ส่วนตัว (แสดงครั้งเดียว)</p><code style="word-break:break-all">${r.link}</code><button class="btn sm" type="button" data-copy>คัดลอกลิงก์</button></div>`.s;
+      const c = $('[data-copy]', box);
+      c.onclick = () => copyText(r.link, c);
+    }, 'รับเข้าทำงาน');
+    const del = $('[data-del]', box);
+    del.onclick = () => confirmInline(del, 'ลบใบสมัครนี้ถาวร?', async () => { await api('applications/' + box.dataset.app, { method: 'DELETE' }); toast('ลบแล้ว'); applications(); }, 'ลบ');
+  }
+}
+
 // ---------- router ----------
 const ROUTES = [
   [/^\/?$/, dashboard],
@@ -851,6 +927,7 @@ const ROUTES = [
   [/^\/settings$/, settings],
   [/^\/pdpa$/, pdpa],
   [/^\/approvals$/, (m, p) => approvals(p)],
+  [/^\/applications$/, applications],
 ];
 async function route() {
   const h = location.hash.replace(/^#/, '') || '/';

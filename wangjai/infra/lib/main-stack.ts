@@ -206,7 +206,7 @@ export class MainStack extends Stack {
     const indexRewrite = new cloudfront.Function(this, 'IndexRewrite', {
       runtime: cloudfront.FunctionRuntime.JS_2_0,
       comment: 'Directory URLs -> index.html',
-      code: cloudfront.FunctionCode.fromInline(`function handler(event) { var r = event.request; if (r.uri.endsWith('/')) r.uri += 'index.html'; else if (r.uri === '/admin') { return { statusCode: 301, statusDescription: 'Moved', headers: { location: { value: '/admin/' } } }; } return r; }`),
+      code: cloudfront.FunctionCode.fromInline(`function handler(event) { var r = event.request; if (r.uri.endsWith('/')) r.uri += 'index.html'; else if (r.uri === '/admin' || r.uri === '/staff') { return { statusCode: 301, statusDescription: 'Moved', headers: { location: { value: r.uri + '/' } } }; } return r; }`),
     });
     const forwardHost = new cloudfront.Function(this, 'ForwardHost', {
       runtime: cloudfront.FunctionRuntime.JS_2_0,

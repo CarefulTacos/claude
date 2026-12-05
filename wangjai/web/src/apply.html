@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>สมัครเป็นผู้ช่วย · {{BRAND_TH}}</title>
+<meta name="description" content="สมัครเป็นผู้ช่วยพาผู้สูงอายุไปทำธุระในกรุงเทพฯ เลือกวันทำงานเองได้ มีเทรนนิ่งก่อนเริ่มงาน">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="/assets/app.css">
+<style>
+main{padding-block:28px 56px}
+.intro{display:grid;gap:10px;margin-bottom:22px}
+form{display:grid;gap:20px}
+.hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.days{display:flex;flex-wrap:wrap;gap:8px 16px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="wrap"><a class="brand" href="/">{{BRAND_TH}}</a><a href="/" class="small">หน้าแรก</a></div></header>
+<main class="wrap" style="max-width:760px">
+  <div id="form-area">
+    <div class="intro">
+      <span class="eyebrow">ร่วมงานกับเรา</span>
+      <h1>สมัครเป็นผู้ช่วยพาผู้สูงอายุไปทำธุระ</h1>
+      <p class="muted">งานคือพาคุณตาคุณยายไปหาหมอ ธนาคาร ทำบุญ ซื้อของ แล้วส่งกลับถึงบ้าน เลือกวันทำงานเองได้ ทุกคนต้องผ่านเทรนนิ่งออนไลน์และงานแรกคู่กับรุ่นพี่ก่อน</p>
+      <p class="note small">ขอบเขตงาน: ไม่ใช่งานพยาบาล ไม่จัดยา/ให้ยา และ<b>ไม่ยกหรืออุ้มผู้สูงอายุทั้งตัว</b> (รับเฉพาะท่านที่ยืนและลงน้ำหนักขาได้เอง ผู้ช่วยแค่ประคอง)</p>
+    </div>
+    <div id="load-error" class="alert" role="alert" hidden></div>
+    <form id="apply" novalidate>
+      <div class="hp" aria-hidden="true"><label>เว็บไซต์ <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+      <fieldset><legend>ข้อมูลติดต่อ</legend>
+        <div class="grid2">
+          <label>ชื่อเล่น <input type="text" name="nickname" maxlength="50" required><span class="err" id="err-nickname"></span></label>
+          <label>ชื่อ-นามสกุล <input type="text" name="full_name" maxlength="120" autocomplete="name" required><span class="err" id="err-full_name"></span></label>
+          <label>เบอร์โทร <input type="tel" name="phone" maxlength="20" autocomplete="tel" required><span class="err" id="err-phone"></span></label>
+          <label>LINE ID <span class="hint">ไม่บังคับ</span><input type="text" name="line_id" maxlength="80"></label>
+          <label>เขตที่อยู่ <select name="district" id="district" required><option value="">— เลือกเขต —</option></select><span class="err" id="err-district"></span></label>
+        </div>
+      </fieldset>
+      <fieldset><legend>วันเวลาที่สะดวก</legend>
+        <div class="days" id="days"></div><span class="err" id="err-weekdays"></span>
+        <div class="grid2">
+          <label>ตั้งแต่ <span class="hint">ว่าง = ทั้งวัน</span><input type="time" name="avail_from"></label>
+          <label>ถึง <input type="time" name="avail_to"></label>
+        </div>
+      </fieldset>
+      <fieldset><legend>เกี่ยวกับคุณ</legend>
+        <label>ประสบการณ์ดูแลหรือทำงานกับผู้สูงอายุ (ถ้ามี) <textarea name="experience" maxlength="1500"></textarea></label>
+        <label>ทำไมอยากทำงานนี้ <textarea name="why" maxlength="1000"></textarea></label>
+      </fieldset>
+      <fieldset><legend>คำถามสถานการณ์</legend>
+        <p class="small muted">ตอบตามที่คุณจะทำจริง ไม่มีถูกผิดตายตัว ตอบสั้น ๆ ได้</p>
+        <div id="questions" class="stack"></div><span class="err" id="err-answers"></span>
+      </fieldset>
+      <fieldset><legend>ความยินยอม</legend>
+        <label class="check"><input type="checkbox" name="consent" required> <span>ยินยอมให้{{BRAND_TH}}เก็บข้อมูลในใบสมัครนี้เพื่อพิจารณารับเข้าทำงาน เก็บไม่เกิน 180 วันแล้วลบ ระบบ AI ช่วยสรุปคำตอบ (ไม่ส่งชื่อและเบอร์โทรให้ AI) ผู้ตัดสินคือเจ้าของ อ่าน<a href="/privacy.html" target="_blank" rel="noopener">นโยบายความเป็นส่วนตัว</a></span></label>
+        <span class="err" id="err-consent"></span>
+      </fieldset>
+      <div class="row"><button class="btn" type="submit" id="send">ส่งใบสมัคร</button><span class="err" id="form-error" role="alert"></span></div>
+    </form>
+  </div>
+  <section id="done" class="card stack" hidden>
+    <h1>ได้รับใบสมัครแล้ว ขอบคุณค่ะ</h1>
+    <p>เจ้าของจะดูใบสมัครและติดต่อกลับทางโทรศัพท์หรือ LINE ภายในไม่กี่วัน ถ้าได้รับคัดเลือกจะนัดคุยสั้น ๆ แล้วส่งลิงก์เทรนนิ่งออนไลน์ให้</p>
+    <p><a href="/">กลับหน้าแรก</a></p>
+  </section>
+</main>
+<footer class="site"><div class="wrap">
+  <p>{{BRAND_TH}} · <a href="/terms.html">เงื่อนไขบริการ</a> · <a href="/privacy.html">นโยบายความเป็นส่วนตัว</a></p>
+</div></footer>
+<script type="module" src="/assets/apply.js"></script>
+</body>
+</html>
