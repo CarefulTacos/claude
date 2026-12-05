@@ -3,7 +3,8 @@ name: Deploy Wangjai (AWS)
 # Deploys wangjai/ (web + Lambda API + LINE agent) to AWS with CDK.
 # Manual only (Actions tab -> Run workflow). One-time setup: wangjai/docs/DEPLOY-AWS.md
 # Credentials: GitHub OIDC -> IAM role in repo variable AWS_DEPLOY_ROLE_ARN (no access keys).
-# Optional repo variables: ALERT_EMAIL, BEDROCK_MODEL_ID, DOMAIN_NAME.
+# Optional repo variables: ALERT_EMAIL, BEDROCK_MODEL_ID, BEDROCK_REVIEWER_MODEL_ID, DOMAIN_NAME,
+# ENABLE_AGENTCORE ("false" keeps the agent team inside Lambda, no WangjaiAgents stack).
 
 on:
   workflow_dispatch: {}
@@ -55,10 +56,12 @@ jobs:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ap-southeast-7
 
-      - name: CDK deploy (us-east-1 edge stack + ap-southeast-7 main stack, uploads web/dist, invalidates CloudFront)
+      - name: CDK deploy (us-east-1 edge, ap-southeast-7 main, ap-southeast-1 AgentCore agents)
         working-directory: wangjai/infra
         run: >
           npx cdk deploy --all --require-approval never
           -c alertEmail="${{ vars.ALERT_EMAIL }}"
           -c bedrockModelId="${{ vars.BEDROCK_MODEL_ID }}"
+          -c bedrockReviewerModelId="${{ vars.BEDROCK_REVIEWER_MODEL_ID }}"
+          -c enableAgentCore="${{ vars.ENABLE_AGENTCORE || 'true' }}"
           -c domainName="${{ vars.DOMAIN_NAME }}"

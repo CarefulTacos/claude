@@ -1,0 +1,7 @@
+{
+  "_comment": "Columns of the nightly analytics export (JSON Lines). Used by agent-jobs.js and by the Glue tables in infra/lib/main-stack.ts; a test keeps them in sync. No names, phone numbers, addresses, health notes or LINE ids.",
+  "bookings": { "daily": false, "columns": { "code": "string", "date": "string", "weekday": "int", "start_time": "string", "status": "string", "channel": "string", "district": "string", "purpose": "string", "package_key": "string", "second_person": "boolean", "assistant_id": "string", "promo": "boolean", "customer_total": "double", "assistant_pay": "double", "gross_profit": "double", "transport": "double", "overtime_fee": "double", "created_at": "string", "cancelled_by": "string" } },
+  "approvals": { "daily": false, "columns": { "id": "string", "type": "string", "status": "string", "created_at": "string", "decided_at": "string", "wait_minutes": "double", "decided_via": "string", "reasons": "int" } },
+  "chats": { "daily": true, "columns": { "date": "string", "ref": "string", "path": "string", "tools": "string", "reviewer_actions": "string", "reply_review": "string", "brain": "string" } },
+  "audit": { "daily": true, "columns": { "date": "string", "severity": "string", "issue": "string" } }
+}

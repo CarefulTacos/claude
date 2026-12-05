@@ -4,3 +4,4 @@ infra/cdk.out/
 infra/node_modules/
 .env
 .env.*
+backend/dist-agent-runtime/

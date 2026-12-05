@@ -2,7 +2,6 @@
 // DynamoDB, Secrets Manager, Bedrock guardrail, EventBridge schedules, alarms.
 import { Stack, StackProps, Duration, RemovalPolicy, CfnOutput, SecretValue, Fn } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
-import path from 'node:path';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
@@ -16,14 +15,19 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import * as apigw from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
-import * as bedrock from 'aws-cdk-lib/aws-bedrock';
+import * as glue from 'aws-cdk-lib/aws-glue';
+import * as athena from 'aws-cdk-lib/aws-athena';
 import * as scheduler from 'aws-cdk-lib/aws-scheduler';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import * as cwActions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as subs from 'aws-cdk-lib/aws-sns-subscriptions';
 import { NagSuppressions } from 'cdk-nag';
-import { Brand, ROOT, bedrockModelArns, webDist } from './config.js';
+import { Brand, bedrockModelArns, webDist } from './config.js';
+import { nodeFn, lineAgentGuardrail, agentNames, FnOptions } from './shared.js';
+import ANALYTICS_SCHEMA from '../../backend/src/scheduler/analytics-schema.json' with { type: 'json' };
+
+interface AnalyticsTable { daily: boolean; columns: Record<string, string> }
 
 export interface MainStackProps extends StackProps {
   name: string;          // lower-case resource prefix, e.g. "wangjai"
@@ -33,6 +37,12 @@ export interface MainStackProps extends StackProps {
   domainName?: string;
   alertEmail?: string;
   bedrockModelId: string;
+  /** Second model for the reviewer agent (a different model catches different mistakes). Defaults to bedrockModelId. */
+  bedrockReviewerModelId?: string;
+  /** Region of the agents stack (AgentCore). Unset: the agent team runs inside the Lambdas (direct mode). */
+  agentCoreRegion?: string;
+  /** Glue database + Athena workgroup over the analytics export (for Amazon Quick). Default true. */
+  analyticsCatalog?: boolean;
 }
 
 export const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://api.omise.co https://cdn.omise.co; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
@@ -83,37 +93,22 @@ export class MainStack extends Stack {
     });
 
     // ---------- Bedrock guardrail ----------
-    const guardrail = new bedrock.CfnGuardrail(this, 'Guardrail', {
-      name: `${name}-line-agent`,
-      description: 'LINE agent: no medical advice, mask personal data in answers, content filters.',
-      blockedInputMessaging: 'ขออภัยค่ะ ตอบข้อความนี้ไม่ได้ ถ้าต้องการจองผู้ช่วยหรือสอบถามบริการ พิมพ์บอกได้เลยค่ะ (ฉุกเฉินโทร 1669)',
-      blockedOutputsMessaging: 'ขออภัยค่ะ เราให้คำแนะนำทางการแพทย์ไม่ได้ กรุณาสอบถามแพทย์หรือเภสัชกร ถ้าต้องการให้ผู้ช่วยพาไปพบแพทย์ บอกวันและสถานที่ได้เลยค่ะ',
-      contentPolicyConfig: {
-        filtersConfig: [
-          ...['SEXUAL', 'VIOLENCE', 'HATE', 'INSULTS', 'MISCONDUCT'].map((type) => ({ type, inputStrength: 'HIGH', outputStrength: 'HIGH' })),
-          { type: 'PROMPT_ATTACK', inputStrength: 'HIGH', outputStrength: 'NONE' },
-        ],
-      },
-      topicPolicyConfig: {
-        topicsConfig: [{
-          name: 'MedicalAdvice', type: 'DENY',
-          definition: 'Giving medical diagnosis, medication or dosage advice, or treatment recommendations for symptoms or illnesses.',
-          examples: ['ควรกินยาอะไรดี', 'อาการแบบนี้เป็นโรคอะไร', 'ยาความดันกินกี่เม็ด', 'What dose of paracetamol should she take?'],
-          // Health facts in a booking ("แม่เป็นเบาหวาน") must reach the model, so the topic is enforced on
-          // answers; questions are refused in code before the model is called (agent/policy.js).
-          inputEnabled: false, outputEnabled: true, outputAction: 'BLOCK',
-        }],
-      },
-      sensitiveInformationPolicyConfig: {
-        // Phone/email must reach the booking tool unchanged, so masking applies to the model's answers only.
-        piiEntitiesConfig: ['PHONE', 'EMAIL'].map((type) => ({ type, action: 'ANONYMIZE', inputEnabled: false, outputEnabled: true, outputAction: 'ANONYMIZE' })),
-        regexesConfig: [{
-          name: 'ThaiNationalId', description: 'Thai 13-digit national ID (with or without dashes/spaces)',
-          pattern: '\\b\\d[- ]?\\d{4}[- ]?\\d{5}[- ]?\\d{2}[- ]?\\d\\b', action: 'ANONYMIZE', inputEnabled: false, outputEnabled: true, outputAction: 'ANONYMIZE',
-        }],
-      },
+    const { guardrail, version: guardrailVersion } = lineAgentGuardrail(this, name);
+    const names = agentNames(name);
+    const reviewerModelId = props.bedrockReviewerModelId || props.bedrockModelId;
+
+    // ---------- analytics export (PII-minimised JSON Lines for Amazon Quick / Athena) ----------
+    const logBucket = new s3.Bucket(this, 'LogBucket', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL, enforceSSL: true, encryption: s3.BucketEncryption.S3_MANAGED,
+      objectOwnership: s3.ObjectOwnership.OBJECT_WRITER, // CloudFront standard logs need ACLs
+      lifecycleRules: [{ expiration: Duration.days(90) }], removalPolicy: RemovalPolicy.RETAIN,
     });
-    const guardrailVersion = new bedrock.CfnGuardrailVersion(this, 'GuardrailVersion', { guardrailIdentifier: guardrail.attrGuardrailId, description: 'deployed by CDK' });
+    const analyticsBucket = new s3.Bucket(this, 'AnalyticsBucket', {
+      serverAccessLogsBucket: logBucket, serverAccessLogsPrefix: 's3-analytics/',
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL, enforceSSL: true, encryption: s3.BucketEncryption.S3_MANAGED,
+      versioned: false, lifecycleRules: [{ prefix: 'athena-results/', expiration: Duration.days(30) }],
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
 
     // ---------- Lambda functions ----------
     const common: Record<string, string> = {
@@ -125,37 +120,28 @@ export class MainStack extends Stack {
       ...(props.domainName ? { SITE_URL: `https://${props.domainName}` } : {}),
     };
     const fns: Record<string, nodejs.NodejsFunction> = {};
-    const fn = (id: string, entry: string, opts: { memory?: number; timeout?: number; env?: Record<string, string>; description: string }) => {
-      const logGroup = new logs.LogGroup(this, `${id}Logs`, { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY });
-      const f = new nodejs.NodejsFunction(this, id, {
-        description: opts.description,
-        entry: path.join(ROOT, 'backend', 'src', 'handlers', entry),
-        projectRoot: ROOT,
-        depsLockFilePath: path.join(ROOT, 'package-lock.json'),
-        runtime: lambda.Runtime.NODEJS_22_X,
-        architecture: lambda.Architecture.ARM_64,
-        memorySize: opts.memory ?? 256,
-        timeout: Duration.seconds(opts.timeout ?? 15),
-        logGroup,
-        environment: { ...common, ...(opts.env || {}) },
-        bundling: {
-          format: nodejs.OutputFormat.ESM, target: 'node22', minify: true, sourceMap: true,
-          externalModules: ['@aws-sdk/*'], // provided by the Node.js 22 runtime
-          banner: "import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);",
-        },
-      });
-      fns[id] = f;
-      return f;
+    const fn = (id: string, entry: string, opts: FnOptions) => (fns[id] = nodeFn(this, id, entry, common, opts));
+    // Agent team settings shared by every function that can trigger an agent.
+    const teamEnv: Record<string, string> = {
+      BEDROCK_MODEL_ID: props.bedrockModelId, BEDROCK_REVIEWER_MODEL_ID: reviewerModelId,
+      BEDROCK_GUARDRAIL_ID: guardrail.attrGuardrailId, BEDROCK_GUARDRAIL_VERSION: guardrailVersion.attrVersion,
+      ...(props.agentCoreRegion ? { AGENTCORE_CONFIG_PARAM: names.configParam, AGENTCORE_REGION: props.agentCoreRegion } : {}),
     };
+    // Constructed, not referenced: the scheduler's own role would otherwise depend on itself.
+    const schedulerArn = `arn:aws:lambda:${this.region}:${this.account}:function:${names.schedulerFunction}`;
+    common.SCHEDULER_FUNCTION_ARN = schedulerArn;
     const api = fn('ApiFn', 'api.mjs', { description: 'Public API: config, availability, bookings, payment page' });
     const admin = fn('AdminFn', 'admin.mjs', { description: 'Back office API (/api/admin/*)', timeout: 29 });
     const agent = fn('LineAgentFn', 'line-agent.mjs', {
-      description: 'LINE agent: Bedrock Converse + tools', memory: 512, timeout: 90,
-      env: { BEDROCK_MODEL_ID: props.bedrockModelId, BEDROCK_GUARDRAIL_ID: guardrail.attrGuardrailId, BEDROCK_GUARDRAIL_VERSION: guardrailVersion.attrVersion },
+      description: 'LINE agent: concierge (Bedrock or AgentCore) + reviewer checks', memory: 512, timeout: 120, env: teamEnv,
     });
     const lineWebhook = fn('LineWebhookFn', 'line-webhook.mjs', { description: 'LINE webhook: verify signature, hand off to the agent', env: { AGENT_FUNCTION_NAME: agent.functionName } });
     const payWebhook = fn('PaymentWebhookFn', 'payment-webhook.mjs', { description: 'Opn Payments webhook (re-fetches the charge)' });
-    const jobs = fn('SchedulerFn', 'scheduler.mjs', { description: 'Scheduled jobs: reminders, payment expiry, post-visit, digest, follow-ups', timeout: 120, memory: 256 });
+    const jobs = fn('SchedulerFn', 'scheduler.mjs', {
+      description: 'Scheduled jobs: reminders, payment expiry, post-visit, digest, follow-ups, owner brief, nightly audit, analytics export',
+      timeout: 600, memory: 512, functionName: names.schedulerFunction,
+      env: { ...teamEnv, ANALYTICS_BUCKET: analyticsBucket.bucketName, ANALYTICS_PREFIX: name },
+    });
 
     // Least privilege: each function gets only the secrets it reads.
     for (const f of Object.values(fns)) originSecret.grantRead(f);
@@ -164,12 +150,34 @@ export class MainStack extends Stack {
     for (const f of [api, admin, agent, lineWebhook, payWebhook, jobs]) lineSecret.grantRead(f);
     for (const f of [admin, agent, payWebhook, jobs]) opnSecret.grantRead(f);
     agent.grantInvoke(lineWebhook);
-    agent.addToRolePolicy(new iam.PolicyStatement({
-      sid: 'BedrockConverseConfiguredModelOnly',
-      actions: ['bedrock:InvokeModel'], // Converse is authorised as bedrock:InvokeModel
-      resources: bedrockModelArns(props.bedrockModelId, this.region, this.account),
-    }));
-    agent.addToRolePolicy(new iam.PolicyStatement({ sid: 'BedrockGuardrail', actions: ['bedrock:ApplyGuardrail'], resources: [guardrail.attrGuardrailArn] }));
+    // Bedrock: the LINE agent (concierge + reviewer) and the scheduler (owner brief + nightly auditor, direct mode).
+    const modelArns = [...new Set([props.bedrockModelId, reviewerModelId].flatMap((m) => bedrockModelArns(m, this.region, this.account)))];
+    for (const f of [agent, jobs]) {
+      f.addToRolePolicy(new iam.PolicyStatement({
+        sid: 'BedrockConverseConfiguredModelOnly',
+        actions: ['bedrock:InvokeModel'], // Converse is authorised as bedrock:InvokeModel
+        resources: modelArns,
+      }));
+      f.addToRolePolicy(new iam.PolicyStatement({ sid: 'BedrockGuardrail', actions: ['bedrock:ApplyGuardrail'], resources: [guardrail.attrGuardrailArn] }));
+    }
+    // Any function that can open an owner approval queues the owner brief (async invoke of the scheduler).
+    for (const f of [api, admin, agent, payWebhook, jobs]) {
+      f.addToRolePolicy(new iam.PolicyStatement({ sid: 'QueueOwnerBrief', actions: ['lambda:InvokeFunction'], resources: [schedulerArn] }));
+    }
+    analyticsBucket.grantPut(jobs, `${name}/*`);
+    if (props.agentCoreRegion) {
+      const acRegion = props.agentCoreRegion;
+      for (const f of [agent, jobs]) {
+        f.addToRolePolicy(new iam.PolicyStatement({
+          sid: 'ReadAgentCoreConfig', actions: ['ssm:GetParameter'],
+          resources: [`arn:aws:ssm:${acRegion}:${this.account}:parameter${names.configParam}`],
+        }));
+        f.addToRolePolicy(new iam.PolicyStatement({
+          sid: 'InvokeOwnAgents', actions: ['bedrock-agentcore:InvokeAgentRuntime'],
+          resources: [`arn:aws:bedrock-agentcore:${acRegion}:${this.account}:runtime/${names.runtime('*')}`],
+        }));
+      }
+    }
 
     // ---------- HTTP API ----------
     const accessLogs = new logs.LogGroup(this, 'ApiAccessLogs', { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY });
@@ -188,11 +196,6 @@ export class MainStack extends Stack {
     route('/webhooks/payment', [apigw.HttpMethod.POST], payWebhook, 'PayInt');
 
     // ---------- static site ----------
-    const logBucket = new s3.Bucket(this, 'LogBucket', {
-      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL, enforceSSL: true, encryption: s3.BucketEncryption.S3_MANAGED,
-      objectOwnership: s3.ObjectOwnership.OBJECT_WRITER, // CloudFront standard logs need ACLs
-      lifecycleRules: [{ expiration: Duration.days(90) }], removalPolicy: RemovalPolicy.RETAIN,
-    });
     const siteBucket = new s3.Bucket(this, 'SiteBucket', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL, enforceSSL: true, encryption: s3.BucketEncryption.S3_MANAGED,
       versioned: true, lifecycleRules: [{ noncurrentVersionExpiration: Duration.days(30) }],
@@ -298,6 +301,11 @@ export class MainStack extends Stack {
     schedule('PaymentExpiry', 'rate(15 minutes)', 'payment-expiry');
     schedule('PostVisit', 'rate(30 minutes)', 'post-visit');
     schedule('ApprovalReminders', 'rate(30 minutes)', 'approvals'); // owner reminders 07:00-21:00 every 2 h, <24 h auto-decline
+    schedule('NightlyAudit', 'cron(30 2 * * ? *)', 'audit');        // auditor agent reads yesterday's masked chats; result in the 07:00 digest
+    schedule('AnalyticsExport', 'cron(0 3 * * ? *)', 'analytics-export');
+
+    // ---------- analytics catalog: Glue tables + Athena workgroup (data source for Amazon Quick) ----------
+    if (props.analyticsCatalog !== false) this.analyticsCatalog(name, analyticsBucket);
 
     // ---------- alarms ----------
     const topic = new sns.Topic(this, 'AlarmTopic', { topicName: `${name}-alarms`, enforceSSL: true });
@@ -327,8 +335,51 @@ export class MainStack extends Stack {
     new CfnOutput(this, 'LineSecretName', { value: `${name}/line` });
     new CfnOutput(this, 'OpnSecretName', { value: `${name}/opn` });
     new CfnOutput(this, 'GuardrailId', { value: guardrail.attrGuardrailId });
+    new CfnOutput(this, 'AnalyticsBucketName', { value: analyticsBucket.bucketName, description: 'PII-minimised nightly export for Amazon Quick (docs/QUICK-SETUP.md)' });
 
     this.nag(fns);
+  }
+
+  /** Glue database + tables over the JSON Lines export, and an Athena workgroup Amazon Quick can query. */
+  private analyticsCatalog(name: string, bucket: s3.Bucket) {
+    const db = `${name}_analytics`;
+    const database = new glue.CfnDatabase(this, 'AnalyticsDb', {
+      catalogId: this.account, databaseInput: { name: db, description: 'วางใจ: export รายคืน ไม่มีชื่อ เบอร์ ที่อยู่ (สำหรับ Amazon Quick)' },
+    });
+    const tables = Object.fromEntries(Object.entries(ANALYTICS_SCHEMA).filter(([k]) => !k.startsWith('_'))
+      .map(([k, v]) => [k, { daily: (v as AnalyticsTable).daily, cols: Object.entries((v as AnalyticsTable).columns).map(([n, type]) => ({ name: n, type })) }]));
+    const col = (n: string, type = 'string') => ({ name: n, type });
+    for (const [t, def] of Object.entries(tables)) {
+      const table = new glue.CfnTable(this, `Analytics${t[0].toUpperCase()}${t.slice(1)}`, {
+        catalogId: this.account, databaseName: db,
+        tableInput: {
+          name: t, tableType: 'EXTERNAL_TABLE',
+          parameters: {
+            classification: 'json',
+            ...(def.daily ? {
+              'projection.enabled': 'true', 'projection.dt.type': 'date', 'projection.dt.format': 'yyyy-MM-dd',
+              'projection.dt.range': '2026-01-01,NOW', 'storage.location.template': `s3://${bucket.bucketName}/${name}/${t}/dt=\${dt}/`,
+            } : {}),
+          },
+          partitionKeys: def.daily ? [col('dt')] : [],
+          storageDescriptor: {
+            columns: def.cols, location: `s3://${bucket.bucketName}/${name}/${t}/`,
+            inputFormat: 'org.apache.hadoop.mapred.TextInputFormat', outputFormat: 'org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat',
+            serdeInfo: { serializationLibrary: 'org.openx.data.jsonserde.JsonSerDe', parameters: { 'ignore.malformed.json': 'true' } },
+          },
+        },
+      });
+      table.addDependency(database);
+    }
+    new athena.CfnWorkGroup(this, 'AnalyticsWorkGroup', {
+      name: `${name}-analytics`, description: 'Amazon Quick / Athena queries over the analytics export', recursiveDeleteOption: true,
+      workGroupConfiguration: {
+        enforceWorkGroupConfiguration: true, publishCloudWatchMetricsEnabled: true, bytesScannedCutoffPerQuery: 1_000_000_000,
+        resultConfiguration: { outputLocation: `s3://${bucket.bucketName}/athena-results/`, encryptionConfiguration: { encryptionOption: 'SSE_S3' } },
+      },
+    });
+    new CfnOutput(this, 'AnalyticsDatabase', { value: db });
+    new CfnOutput(this, 'AnalyticsWorkGroupName', { value: `${name}-analytics` });
   }
 
   /** cdk-nag AwsSolutions findings we accept, each with the reason. */

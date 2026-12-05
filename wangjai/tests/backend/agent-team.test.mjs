@@ -297,3 +297,26 @@ test('Amazon Quick export: no names, phones, addresses or LINE ids; JSON Lines p
   delete deps.analytics;
   assert.deepEqual(await runJob(deps, 'analytics-export'), { skipped: 'no analytics bucket' });
 });
+
+test('analytics export columns match the Glue schema used by Amazon Quick', async () => {
+  const { default: schema } = await import('../../backend/src/scheduler/analytics-schema.json', { with: { type: 'json' } });
+  const deps = await makeDeps();
+  const y = addDays(bkkToday(), -1);
+  await deps.repo.createBooking(rowFor({ date: D, line_user_id: ME }));
+  await deps.repo.createApproval({ type: 'booking', reasons: ['x'], summary: 's' });
+  await deps.repo.addChatLog({ at: `${y}T03:00:00.000Z`, date: y, ref: 'Cabc', path: 'model', tools: ['quote_price'], reviews: [], reply_review: { verdict: 'pass' }, brain: 'direct' });
+  await deps.repo.saveAuditReport(y, { date: y, summary: '', flags: [{ ref: 'Cabc', severity: 'low', issue: 'i', suggestion: 's' }] });
+  const rows = await analyticsRows(deps, y);
+  for (const k of ['bookings', 'approvals', 'chats', 'audit']) {
+    assert.ok(rows[k].length, k);
+    assert.deepEqual(Object.keys(rows[k][0]).sort(), Object.keys(schema[k].columns).sort(), k);
+  }
+});
+
+test('AgentCore runtime only serves its own role', async () => {
+  process.env.AGENT_ROLE = 'reviewer';
+  process.env.WANGJAI_NO_SERVER = '1';
+  const { handle } = await import('../../backend/src/agentcore/runtime.mjs');
+  assert.match((await handle({ role: 'auditor' })).error, /serves reviewer/);
+  assert.match((await handle({})).error, /serves reviewer/);
+});
