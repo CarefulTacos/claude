@@ -1,4 +1,4 @@
-<title>ไปด้วยกันบน AWS</title>
+<title>วางใจบน AWS</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -80,8 +80,8 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
 <section class="band"><div class="wrap">
   <div class="top">
     <div>
-      <h1>ไปด้วยกันบน AWS</h1>
-      <p>รันทุกอย่างแบบ serverless ในภูมิภาคกรุงเทพฯ (ap-southeast-7) แล้วใช้ AI ของ Amazon Bedrock เป็น "พนักงานหน้าร้าน" ใน LINE ที่ตอบคำถามและรับจองให้ตลอด 24 ชั่วโมง ส่วนเรื่องเงิน การยืนยันคิว และข้อมูลสุขภาพ AI ทำได้แค่เตรียมให้ คุณเบิร์ดเป็นคนกดอนุมัติเสมอ</p>
+      <h1>วางใจบน AWS</h1>
+      <p>รันทุกอย่างแบบ serverless ในภูมิภาคกรุงเทพฯ (ap-southeast-7) แล้วใช้ AI ของ Amazon Bedrock ตอบ LINE เองทั้งหมดตลอด 24 ชั่วโมง ตั้งแต่ตอบคำถาม รับจอง ส่ง QR ชำระเงิน เลื่อน และยกเลิกตามนโยบาย กติกาสำคัญบังคับด้วยโค้ด ไม่ได้ฝากไว้กับ AI: เหตุฉุกเฉินตอบ 1669 ทันที ไม่ให้คำแนะนำทางการแพทย์ ไม่ให้ส่วนลดนอกโปรโมชัน และคืนเงินอัตโนมัติได้ไม่เกินเพดานที่ตั้งไว้</p>
       <p class="muted">ร่างสถาปัตยกรรม 5 ธ.ค. 2569 · ตัวเลขค่าใช้จ่ายเป็นประมาณการคร่าว ๆ ต้องเช็กกับ AWS Pricing Calculator</p>
     </div>
     <div class="figs">
@@ -181,7 +181,7 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
   <div class="phases">
     <div class="ph"><small>ระยะ 1 · 1–2 สัปดาห์</small><h3>ตั้งบัญชีให้ปลอดภัย</h3><ul><li>เปิดภูมิภาคไทย (ต้อง opt-in)</li><li>MFA, IAM Identity Center, Budgets</li><li>CloudTrail, โดเมน, SSL</li></ul></div>
     <div class="ph"><small>ระยะ 2 · 2–3 สัปดาห์</small><h3>ย้ายระบบจองเดิม</h3><ul><li>เว็บขึ้น S3 + CloudFront</li><li>API เดิมเป็น Lambda (ใช้ pricing.js เดิม)</li><li>D1 → DynamoDB รันชุดทดสอบ 96 ข้อเดิมให้ผ่าน</li></ul></div>
-    <div class="ph ai"><small>ระยะ 3 · 2–4 สัปดาห์</small><h3>เอเจนต์หน้าร้านใน LINE</h3><ul><li>AgentCore + Bedrock + Guardrails</li><li>เริ่มโหมด "ร่างคำตอบให้คนกดส่ง" ก่อน</li><li>ปล่อยตอบเองเมื่อแม่นยำ 95% ใน 100 แชท</li></ul></div>
+    <div class="ph ai"><small>ระยะ 3 · 2–4 สัปดาห์</small><h3>เอเจนต์หน้าร้านใน LINE</h3><ul><li>AgentCore + Bedrock + Guardrails</li><li>ตอบอัตโนมัติเต็มรูปแบบ กติกาบังคับด้วยโค้ด</li><li>ทดสอบ 100 แชทจำลองก่อนเปิดจริง</li></ul></div>
     <div class="ph ai"><small>ระยะ 4 · หลังเปิดบริการ</small><h3>สรุปนัดและสลิป</h3><ul><li>Transcribe + Bedrock สรุปนัด</li><li>อ่านสลิปจับคู่นัด</li><li>ใช้ Greenlight, IAM for Agents, Bedrock Gateway เมื่อเปิดใช้ทั่วไป</li></ul></div>
   </div>
 </div></section>
