@@ -1,19 +1,20 @@
 // Human-in-the-loop approvals: which bookings wait for the owner, the Approval records, the owner's
 // LINE buttons, the decision effects, and the reminder/timeout job. All rules are code, not the model.
 //
-// Approval { id, type: booking|refund|complaint, booking_id?, booking_code?, refund_id?, line_user_id?,
+// Approval { id, type: booking|refund|complaint|training|applicant|slip, booking_id?, booking_code?, refund_id?,
+//            line_user_id?, assistant_id? (training), record_id? (applicant), amount?/payment_id?/kind? (slip),
 //            reasons[], summary, created_at, status: pending|approved|rejected, decided_by, decided_at, note,
 //            last_reminded_at?, customer_wait_notice_at? }
 import { audit, thaiDate, baht, STATUS, hoursBefore, purposeLabel } from './bookings.js';
 import { notifyOwner } from './line.js';
 import { loadSettings, saveSettings, ownerIds } from './settings.js';
 import { nowIso } from './http.js';
-import { confirmBooking, approveRefund } from './ops.js';
+import { confirmBooking, approveRefund, markPaid } from './ops.js';
 import { DISTRICTS, OTHER_PURPOSE, bkkToday } from '../../../web/src/shared/booking-rules.js';
 import { findPackage } from '../../../web/src/shared/pricing.js';
 
 export const APPROVAL_STATUS = { pending: 'รออนุมัติ', approved: 'อนุมัติแล้ว', rejected: 'ไม่อนุมัติ' };
-export const APPROVAL_TYPES = { booking: 'การจอง', refund: 'คืนเงิน', complaint: 'ข้อร้องเรียน' };
+export const APPROVAL_TYPES = { booking: 'การจอง', refund: 'คืนเงิน', complaint: 'ข้อร้องเรียน', training: 'ผู้ช่วยเทรนครบ', applicant: 'ผู้สมัครงาน', slip: 'สลิปโอนเงิน' };
 
 // Fixed customer texts (the model never words these).
 export const TEXT = {
@@ -69,12 +70,16 @@ export function bookingSummary(b) {
   return `${b.code} ${thaiDate(b.date)} ถึงปลายทาง ${b.start_time}\n${purposeLabel(b)} · เขต${b.district} → ${b.destination}\nผู้สูงอายุ: ${b.elder_name}${b.elder_age ? ` (${b.elder_age} ปี)` : ''} · ${b.mobility || '-'}\nผู้จอง: ${b.booker_name} ${b.booker_phone}`;
 }
 
-const LABELS = { booking: ['อนุมัติ', 'ไม่อนุมัติ'], refund: ['อนุมัติคืนเงิน', 'ไม่อนุมัติ'], complaint: ['รับเรื่องแล้ว', 'ไม่ใช่ข้อร้องเรียน'] };
+const LABELS = {
+  booking: ['อนุมัติ', 'ไม่อนุมัติ'], refund: ['อนุมัติคืนเงิน', 'ไม่อนุมัติ'], complaint: ['รับเรื่องแล้ว', 'ไม่ใช่ข้อร้องเรียน'],
+  training: ['ให้ไปงานคู่รุ่นพี่', 'ให้เทรนเพิ่ม'], applicant: ['นัดสัมภาษณ์', 'ไม่รับ'], slip: ['ยืนยันรับเงิน', 'ไม่ใช่ / ตรวจเอง'],
+};
+const TITLES = { booking: 'จองรออนุมัติ', refund: 'คืนเงินรออนุมัติ', complaint: 'ข้อร้องเรียน', training: 'ผู้ช่วยใหม่เทรนครบ', applicant: 'ผู้สมัครงาน', slip: 'สลิปรอยืนยัน' };
 
 /** LINE Flex card for the owner with two postback buttons (data carries only the approval id). */
 export function approvalFlex(a, { reminder = false } = {}) {
   const [yes, no] = LABELS[a.type] || LABELS.booking;
-  const title = `${reminder ? '⏰ ยังรอ: ' : ''}${a.type === 'booking' ? 'จองรออนุมัติ' : a.type === 'refund' ? 'คืนเงินรออนุมัติ' : 'ข้อร้องเรียน'} ${a.booking_code || ''}`.trim();
+  const title = `${reminder ? '⏰ ยังรอ: ' : ''}${TITLES[a.type] || TITLES.booking} ${a.booking_code || ''}`.trim();
   const btn = (label, d, style) => ({ type: 'button', style, height: 'sm', action: { type: 'postback', label, data: `apr=${a.id}&d=${d}`, displayText: `${label} ${a.id}` } });
   return {
     type: 'flex', altText: `${title}: ${a.summary}`.slice(0, 390),
@@ -92,8 +97,9 @@ export function approvalFlex(a, { reminder = false } = {}) {
 }
 
 /** Create a pending approval, log it, and push the owner a card with approve/reject buttons. */
-export async function requestApproval(deps, settings, { type, booking = null, refund_id = null, line_user_id = null, reasons = [], summary = '' }) {
+export async function requestApproval(deps, settings, { type, booking = null, refund_id = null, line_user_id = null, reasons = [], summary = '', extra = {} }) {
   const a = await deps.repo.createApproval({
+    ...extra,
     type, booking_id: booking ? booking.id : null, booking_code: booking ? booking.code : null, refund_id, line_user_id,
     reasons, summary: summary || (booking ? bookingSummary(booking) : ''), created_at: nowIso(), status: 'pending',
     decided_by: null, decided_at: null, note: '', last_reminded_at: null, customer_wait_notice_at: null,
@@ -101,7 +107,7 @@ export async function requestApproval(deps, settings, { type, booking = null, re
   await audit(deps.repo, 'system', a.booking_id, 'approval', `ขออนุมัติ${APPROVAL_TYPES[type]} ${a.id}: ${reasons.join(' / ')}`.slice(0, 500));
   await notifyOwner(deps, settings, [approvalFlex(a)]);
   // The owner_brief agent adds a short risk note in the background (never delays the card or the customer).
-  if (deps.queueOwnerBrief && settings.agents_owner_brief_enabled !== false) {
+  if (['booking', 'refund', 'complaint'].includes(type) && deps.queueOwnerBrief && settings.agents_owner_brief_enabled !== false) {
     try { await deps.queueOwnerBrief(a.id); } catch (err) { console.warn('owner brief not queued', err.message); }
   }
   return a;
@@ -149,6 +155,19 @@ export async function decideApproval(deps, id, { decision, by, note = '', custom
         if (refund.line_user_id) await deps.line.push(refund.line_user_id, `เรื่องการคืนเงินนัด ${refund.code} เจ้าหน้าที่จะติดต่อกลับเพื่อคุยรายละเอียดค่ะ`);
       }
     }
+  } else if (a.type === 'training') {
+    await trainingDecision(deps, a, status, note);
+  } else if (a.type === 'applicant') {
+    const app = await deps.repo.getRecord('application', a.record_id);
+    if (app && app.status === 'screened') await deps.repo.putRecord('application', app.id, { ...app, status: status === 'approved' ? 'interview' : 'declined', decided_at: nowIso() }, { ttlDays: 180 });
+  } else if (a.type === 'slip') {
+    const b = await deps.repo.getBooking(a.booking_id);
+    if (b && status === 'approved') {
+      const payment = a.payment_id ? await deps.repo.getPayment(a.payment_id) : null;
+      await markPaid(deps, b, settings, { payment: payment && payment.status === 'pending' ? payment : null, amount: a.amount, actor: actorOf(by) });
+    } else if (b && b.line_user_id) {
+      await deps.line.push(b.line_user_id, `เจ้าหน้าที่กำลังตรวจสอบสลิปของนัด ${b.code} และจะแจ้งกลับโดยเร็วค่ะ`);
+    }
   } else if (a.type === 'complaint' && status === 'rejected' && a.line_user_id) {
     // "Not a complaint": hand the chat back to the bot right away.
     const conv = await deps.repo.getConversation(a.line_user_id);
@@ -156,6 +175,15 @@ export async function decideApproval(deps, id, { decision, by, note = '', custom
     await deps.repo.saveConversation(a.line_user_id, conv);
   }
   return { already: false, approval: u };
+}
+
+/** Trained assistant: approved → wait for a shadow job with a senior; rejected → back to training with the note. */
+async function trainingDecision(deps, a, status, note) {
+  const asst = await deps.repo.getAssistant(a.assistant_id);
+  if (!asst || asst.training_status !== 'awaiting_approval') return;
+  await deps.repo.updateAssistant(asst.id, { training_status: status === 'approved' ? 'awaiting_shadow' : 'training', updated_at: nowIso() });
+  const p = (await deps.repo.getRecord('training', asst.id)) || { assistant_id: asst.id, modules: {}, sessions: {}, asks: 0 };
+  await deps.repo.putRecord('training', asst.id, { ...p, owner_note: status === 'approved' ? '' : String(note || 'เจ้าของขอให้ทบทวนเพิ่ม').slice(0, 300), submitted_at: null });
 }
 
 /** Owner said no (or time ran out): cancel the held booking, nothing was charged. */

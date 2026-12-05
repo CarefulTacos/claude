@@ -18,7 +18,15 @@ export const BACKEND_DEFAULTS = Object.freeze({
   agents_reviewer_enabled: true,        // reviewer checks write actions and replies (fail closed)
   agents_owner_brief_enabled: true,     // risk note under each approval card
   agents_audit_enabled: true,           // nightly review of yesterday's chats → 07:00 digest
+  // Back-office agents (see backend/src/agent/staff.js). The trainer is always on in the staff portal.
+  agents_coordinator_enabled: true,     // family report after check-out (checked, else sent to the owner)
+  agents_recruiter_enabled: true,       // scores job applications for the owner
+  agents_bookkeeper_enabled: true,      // reads payment slips in LINE (owner confirms), Monday pay summary
+  agents_marketer_enabled: true,        // Thursday draft posts for the owner
 });
+
+export const AGENT_FLAGS = ['agents_reviewer_enabled', 'agents_owner_brief_enabled', 'agents_audit_enabled',
+  'agents_coordinator_enabled', 'agents_recruiter_enabled', 'agents_bookkeeper_enabled', 'agents_marketer_enabled'];
 
 /** Owner LINE userIds (list setting, plus the single-id setting from the first AWS version). */
 export function ownerIds(settings) {
@@ -88,7 +96,7 @@ export function validateSettings(input, current) {
   }
   const flag = (x) => x === true || x === 'on' || x === 'true' || x === 1;
   if (input.bot_enabled !== undefined) v.bot_enabled = flag(input.bot_enabled);
-  for (const k of ['agents_reviewer_enabled', 'agents_owner_brief_enabled', 'agents_audit_enabled']) if (input[k] !== undefined) v[k] = flag(input[k]);
+  for (const k of AGENT_FLAGS) if (input[k] !== undefined) v[k] = flag(input[k]);
   if (input.outer_districts !== undefined) {
     const list = Array.isArray(input.outer_districts) ? input.outer_districts : String(input.outer_districts).split(/[,\n]/);
     v.outer_districts = list.map((s) => String(s).trim()).filter(Boolean).slice(0, 50);

@@ -6,6 +6,7 @@ import { loadSettings, saveSettings, ownerIds } from '../lib/settings.js';
 import { decideApproval, APPROVAL_STATUS } from '../lib/approvals.js';
 import { notifyOwner } from '../lib/line.js';
 import { handleText, greeting } from './agent.js';
+import { handleSlipImage, SLIP_REPLY } from '../lib/slips.js';
 
 export async function handleLineWebhook(request, deps) {
   if (request.method !== 'POST') return fail(405, 'Method not allowed');
@@ -63,11 +64,10 @@ async function processEvent(deps, ev) {
   if (m.type === 'image') {
     const conv = await deps.repo.getConversation(userId);
     if (conv.state && conv.state.owner_handling_until && Date.parse(conv.state.owner_handling_until) > Date.now()) return { type: 'image', path: 'owner_handling' };
-    // Most images are payment slips. The owner checks static PromptPay slips by hand.
-    const mine = (await deps.repo.listBookingsByLineUser(userId)).filter((b) => b.status === 'confirmed').map((b) => b.code);
-    await notifyOwner(deps, settings, `🧾 ลูกค้าส่งรูป (อาจเป็นสลิป) ใน LINE${mine.length ? ` นัดรอชำระ: ${mine.join(', ')}` : ''}\nเปิดดูใน LINE OA Manager แล้วกด "ชำระแล้ว" ในหลังบ้าน`);
-    await deps.line.reply(ev.replyToken, userId, 'ได้รับรูปแล้วค่ะ ถ้าเป็นสลิปโอนเงิน เจ้าของจะตรวจสอบและยืนยันให้โดยเร็วค่ะ');
-    return { type: 'image' };
+    // Most images are payment slips: the bookkeeper agent reads it and the owner confirms (slips.js).
+    await deps.line.reply(ev.replyToken, userId, SLIP_REPLY);
+    const r = await handleSlipImage(deps, settings, { userId, messageId: m.id });
+    return { type: 'image', path: r.path };
   }
   await deps.line.reply(ev.replyToken, userId, 'ตอนนี้ตอบได้เฉพาะข้อความตัวอักษรค่ะ พิมพ์บอกได้เลยค่ะ');
   return { type: m.type };

@@ -1,4 +1,5 @@
-// Public API: GET /api/config, GET /api/availability, POST /api/bookings, GET /api/pay/:id(/qr.png)
+// Public API: GET /api/config, GET /api/availability, POST /api/bookings, GET /api/pay/:id(/qr.png),
+// GET/POST /api/apply (job application), /api/staff/* (assistant portal, see staff.js)
 import QRCode from 'qrcode';
 import { json, fail, readJson, handleError, sameOrigin, clientIp, nowIso, siteOrigin } from '../lib/http.js';
 import { loadSettings } from '../lib/settings.js';
@@ -8,6 +9,7 @@ import { thaiDate, STATUS } from '../lib/bookings.js';
 import { safeEqual } from '../lib/auth.js';
 import { validateBooking, bkkToday, addDays, isEveningStart, CONSENT_VERSION } from '../../../web/src/shared/booking-rules.js';
 import { snapshotRates, computeMoney } from '../../../web/src/shared/pricing.js';
+import { handleStaff, apply, applyQuestions } from './staff.js';
 
 export async function config(ctx) {
   const s = await loadSettings(ctx.repo, ctx.brand);
@@ -141,12 +143,15 @@ const ROUTES = [
   ['POST', /^\/api\/bookings$/, createBooking],
   ['GET', /^\/api\/pay\/(PAY-\d+)$/, payment],
   ['GET', /^\/api\/pay\/(PAY-\d+)\/qr\.png$/, paymentQrPng],
+  ['GET', /^\/api\/apply$/, applyQuestions],
+  ['POST', /^\/api\/apply$/, apply],
 ];
 
 export async function handlePublic(request, deps) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '');
   const method = request.method.toUpperCase();
+  if (path.startsWith('/api/staff/')) return handleStaff(request, deps);
   let matched = false;
   for (const [m, re, fn] of ROUTES) {
     const hitm = re.exec(path);

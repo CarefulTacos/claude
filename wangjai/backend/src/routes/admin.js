@@ -19,6 +19,11 @@ const routes = [
   ['POST', 'assistants', O.saveAssistant],
   ['PATCH', 'assistants/:id', O.saveAssistant],
   ['DELETE', 'assistants/:id', O.deleteAssistant],
+  ['POST', 'assistants/:id/portal-link', O.portalLinkFor],
+  ['DELETE', 'assistants/:id/portal-link', O.revokePortal],
+  ['GET', 'applications', O.listApplications],
+  ['POST', 'applications/:app/hire', O.hireApplicant],
+  ['DELETE', 'applications/:app', O.deleteApplication],
   ['GET', 'payouts', O.payouts],
   ['POST', 'payouts/mark', O.markPayout],
   ['GET', 'customers', O.customers],
@@ -50,6 +55,9 @@ function match(pattern, parts) {
     } else if (p[i] === ':ref') {
       if (!/^REF-\d{6,}$/.test(parts[i])) return null;
       params.ref = parts[i];
+    } else if (p[i] === ':app') {
+      if (!/^APP-[A-Z0-9]{6,20}$/.test(parts[i])) return null;
+      params.app = parts[i];
     } else if (p[i] === ':apr') {
       if (!/^APR-\d{6,}$/.test(parts[i])) return null;
       params.apr = parts[i];

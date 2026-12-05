@@ -6,6 +6,8 @@ import { requestApproval, closePendingApprovals } from './approvals.js';
 import { notifyOwner } from './line.js';
 import { providerFor } from '../payments/index.js';
 import { nowIso } from './http.js';
+import { isReady } from './staff.js';
+import { bkkToday, addDays } from '../../../web/src/shared/booking-rules.js';
 
 // ---------- assistant auto-assignment ----------
 export function weekRange(ymd) {
@@ -17,16 +19,20 @@ export function weekRange(ymd) {
   return [mon, d.toISOString().slice(0, 10)];
 }
 
-/** Assistants who can take booking b: active, works that weekday, time window covers the pickup,
- *  no other active job that day. Sorted: fewest jobs that week, same district first, then id. */
-export async function candidates(deps, b) {
+/** Assistants who can take booking b: active, finished training (or from before training existed), works
+ *  that weekday, time window covers the pickup, no other active job that day (as lead or shadow), and has
+ *  not said they cannot go. Sorted: fewest jobs that week, same district first, then id.
+ *  { trainees: true } lists assistants waiting for their shadow job instead. */
+export async function candidates(deps, b, { trainees = false } = {}) {
   const [assistants, week] = await Promise.all([deps.repo.listAssistants(), deps.repo.listBookings({ from: weekRange(b.date)[0], to: weekRange(b.date)[1] })]);
   const wd = String(new Date(b.date + 'T00:00:00Z').getUTCDay());
   const time = b.pickup_time || b.start_time || '';
   const active = week.filter((x) => x.status !== 'cancelled' && x.id !== b.id && x.assistant_id);
   const load = (aid) => active.filter((x) => x.assistant_id === aid).length;
-  const busy = (aid) => active.some((x) => x.assistant_id === aid && x.date === b.date);
+  const busy = (aid) => active.some((x) => (x.assistant_id === aid || x.shadow_assistant_id === aid) && x.date === b.date);
+  const declined = Array.isArray(b.declined_by) ? b.declined_by : [];
   return assistants
+    .filter((a) => (trainees ? a.training_status === 'awaiting_shadow' : isReady(a)) && !declined.includes(a.id) && a.id !== b.assistant_id)
     .filter((a) => a.status === 'active' && String(a.weekdays || '').split(',').includes(wd))
     .filter((a) => !time || ((!a.avail_from || time >= a.avail_from) && (!a.avail_to || time <= a.avail_to)))
     .filter((a) => !busy(a.id))
@@ -37,7 +43,8 @@ export async function candidates(deps, b) {
 /** Assign the best available assistant if the booking has none. If nobody fits, keep the booking
  *  and tell the owner. Returns the updated booking. */
 export async function autoAssign(deps, b, settings) {
-  if (b.assistant_id || !['confirmed', 'paid'].includes(b.status)) return b;
+  if (b.assistant_id) return ['confirmed', 'paid'].includes(b.status) ? assignShadow(deps, b) : b;
+  if (!['confirmed', 'paid'].includes(b.status)) return b;
   const [best] = await candidates(deps, b);
   if (!best) {
     await audit(deps.repo, 'system', b.id, 'assign', 'จัดผู้ช่วยอัตโนมัติไม่ได้: ไม่มีผู้ช่วยว่าง');
@@ -47,8 +54,23 @@ export async function autoAssign(deps, b, settings) {
   const updated = await deps.repo.updateBooking(b.id, { assistant_id: best.id, updated_at: nowIso() }, { expect: { assistant_id: null } });
   if (!updated) return (await deps.repo.getBooking(b.id)) || b;
   await audit(deps.repo, 'system', b.id, 'assign', `มอบหมายผู้ช่วยอัตโนมัติ: ${best.nickname} (สัปดาห์นี้ ${best.week_jobs} งาน)`);
-  return updated;
+  return assignShadow(deps, updated);
 }
+
+/** A new assistant waiting for their first job goes along with a senior (shadow job). One shadow job per
+ *  trainee at a time; the senior signs off the practical checklist in the portal. Never blocks the booking. */
+export async function assignShadow(deps, b) {
+  if (b.shadow_assistant_id || !b.assistant_id) return b;
+  const upcoming = await deps.repo.listBookings({ from: addDays(bkkToday(), -1) });
+  const taken = new Set(upcoming.filter((x) => x.status !== 'cancelled' && x.shadow_assistant_id && !x.shadow_signoff).map((x) => x.shadow_assistant_id));
+  const [t] = (await candidates(deps, b, { trainees: true })).filter((a) => !taken.has(a.id));
+  if (!t) return b;
+  const u = await deps.repo.updateBooking(b.id, { shadow_assistant_id: t.id, updated_at: nowIso() }, { expect: { shadow_assistant_id: null } });
+  if (!u) return (await deps.repo.getBooking(b.id)) || b;
+  await audit(deps.repo, 'system', b.id, 'assign', `ผู้ช่วยใหม่ ${t.nickname} ไปงานคู่ (งานแรก) กับรุ่นพี่`);
+  return u;
+}
+
 
 // ---------- payments ----------
 export const siteUrl = (deps, settings) => (deps.siteUrl || settings.site_origin || '').replace(/\/+$/, '');

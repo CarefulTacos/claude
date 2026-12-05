@@ -6,6 +6,7 @@ import { STATUS, audit, withMoney, purposeLabel } from '../lib/bookings.js';
 import { withAssistantNames } from './admin-bookings.js';
 import { decideApproval, APPROVAL_STATUS, APPROVAL_TYPES } from '../lib/approvals.js';
 import { toCsv, csvResponse } from '../lib/csv.js';
+import { issuePortalToken, revokePortalToken, portalLink, TRAINING_STATUS } from '../lib/staff.js';
 import { ledger, computeMoney, cancellationFor } from '../../../web/src/shared/pricing.js';
 import { bkkToday, addDays, isYmd, isTime, normalizePhone, PURPOSES } from '../../../web/src/shared/booking-rules.js';
 
@@ -140,7 +141,7 @@ export async function listAssistants({ repo }) {
   const order = { active: 0, paused: 1, left: 2 };
   const assistants = list.map((a) => ({ ...a, jobs: jobs[a.id] || 0 }))
     .sort((x, y) => (order[x.status] ?? 3) - (order[y.status] ?? 3) || x.nickname.localeCompare(y.nickname, 'th'));
-  return json({ ok: true, assistants, statuses: A_STATUS });
+  return json({ ok: true, assistants: assistants.map(({ portal_token_hash, ...a }) => ({ ...a, has_portal: !!portal_token_hash && a.portal_token_expires > nowIso() })), statuses: A_STATUS, training_statuses: TRAINING_STATUS });
 }
 
 export async function saveAssistant({ request, repo, params }) {
@@ -163,6 +164,8 @@ export async function saveAssistant({ request, repo, params }) {
     line_id: t('line_id', 80), district: t('district', 60), weekdays: wd, avail_from: tm('avail_from'), avail_to: tm('avail_to'),
     background_checked: body.background_checked ? 1 : 0,
     trained_date: d('trained_date'), insurance_expiry: d('insurance_expiry'), status, notes: t('notes', 1000), updated_at: nowIso(),
+    // Owner can move an assistant along by hand (e.g. someone experienced): ready skips the course.
+    ...(TRAINING_STATUS[body.training_status] ? { training_status: body.training_status } : {}),
   };
   if (row.avail_from && row.avail_to && row.avail_from > row.avail_to) throw new HttpError(400, 'เวลาเริ่มรับงานต้องก่อนเวลาสิ้นสุด');
   let a;
@@ -173,6 +176,49 @@ export async function saveAssistant({ request, repo, params }) {
     a = await repo.createAssistant({ ...row, created_at: row.updated_at });
   }
   return json({ ok: true, assistant: a });
+}
+
+/** New personal portal link (the old one stops working). The link is shown once to the owner to send privately. */
+export async function portalLinkFor(ctx) {
+  const r = await issuePortalToken(ctx.repo, ctx.params.id);
+  if (!r) return fail(404, 'ไม่พบผู้ช่วย');
+  await audit(ctx.repo, 'admin', null, 'assistant', `สร้างลิงก์พอร์ทัลใหม่ให้ ${r.assistant.nickname}`);
+  const s = await loadSettings(ctx.repo, ctx.brand);
+  return json({ ok: true, link: portalLink(ctx.siteUrl || s.site_origin || ctx.origin, r.token), expires: r.expires });
+}
+export async function revokePortal(ctx) {
+  const a = await revokePortalToken(ctx.repo, ctx.params.id);
+  if (!a) return fail(404, 'ไม่พบผู้ช่วย');
+  await audit(ctx.repo, 'admin', null, 'assistant', `ปิดลิงก์พอร์ทัลของ ${a.nickname}`);
+  return json({ ok: true });
+}
+
+// ---------- job applications (recruiter) ----------
+const APP_STATUS = { new: 'ใหม่', screened: 'รอเจ้าของดู', interview: 'นัดสัมภาษณ์', declined: 'ไม่รับ', hired: 'รับแล้ว' };
+export async function listApplications({ repo }) {
+  const list = (await repo.listRecords('application')).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return json({ ok: true, applications: list.map((x) => ({ ...x, status_label: APP_STATUS[x.status] || x.status })), statuses: APP_STATUS });
+}
+/** Hire: the applicant becomes an assistant in training, with a portal link for the course. */
+export async function hireApplicant(ctx) {
+  const app = await ctx.repo.getRecord('application', ctx.params.app);
+  if (!app) return fail(404, 'ไม่พบใบสมัคร');
+  if (app.status === 'hired') return fail(409, 'รับคนนี้ไปแล้ว');
+  const now = nowIso();
+  const a = await ctx.repo.createAssistant({
+    nickname: app.nickname, full_name: app.full_name, phone: app.phone, line_id: app.line_id, district: app.district, weekdays: app.weekdays.join(','),
+    avail_from: app.avail_from || '', avail_to: app.avail_to || '', background_checked: 0, trained_date: null, insurance_expiry: null,
+    status: 'active', training_status: 'training', notes: `รับจากใบสมัคร ${app.id}`, created_at: now, updated_at: now,
+  });
+  await ctx.repo.putRecord('application', app.id, { ...app, status: 'hired', assistant_id: a.id, decided_at: now }, { ttlDays: 180 });
+  await audit(ctx.repo, 'admin', null, 'assistant', `รับผู้สมัคร ${app.nickname} เป็นผู้ช่วย (เริ่มเทรน)`);
+  const r = await issuePortalToken(ctx.repo, a.id);
+  const s = await loadSettings(ctx.repo, ctx.brand);
+  return json({ ok: true, assistant: a, link: portalLink(ctx.siteUrl || s.site_origin || ctx.origin, r.token), expires: r.expires });
+}
+export async function deleteApplication({ repo, params }) {
+  await repo.deleteRecord('application', params.app);
+  return json({ ok: true });
 }
 
 export async function deleteAssistant({ repo, params }) {

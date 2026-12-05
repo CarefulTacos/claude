@@ -5,6 +5,8 @@
 //   digest          07:00  owner summary (the owner is informed, not asked)
 //   followups       10:00  next appointment 14 days ahead and nothing booked → offer to book
 //   owner-brief, audit (02:30), analytics-export (03:00): agent team and Amazon Quick, see agent-jobs.js
+//   coordinate (every 15 min), family-report, screen-applicant, payroll (Mon 08:00), marketing (Thu 10:00):
+//                   back-office agents, see staff-jobs.js
 //   approvals       every 30 min  remind the owner (07:00–21:00, every 2 h per item), tell a waiting customer once,
 //                                 auto-decline held bookings less than 24 h before pickup
 import { loadSettings } from '../lib/settings.js';
@@ -16,6 +18,7 @@ import { nowIso } from '../lib/http.js';
 import { bkkToday, addDays } from '../../../web/src/shared/booking-rules.js';
 import { computeMoney } from '../../../web/src/shared/pricing.js';
 import { ownerBrief, nightlyAudit, analyticsExport, auditDigestLine } from './agent-jobs.js';
+import { STAFF_JOBS } from './staff-jobs.js';
 
 async function assistantName(repo, id) {
   if (!id) return null;
@@ -129,7 +132,7 @@ export async function followups(deps, s, nowMs) {
 
 export const JOBS = {
   reminders, 'payment-expiry': paymentExpiry, 'post-visit': postVisit, digest, followups, approvals: approvalReminders,
-  'owner-brief': ownerBrief, audit: nightlyAudit, 'analytics-export': analyticsExport,
+  'owner-brief': ownerBrief, audit: nightlyAudit, 'analytics-export': analyticsExport, ...STAFF_JOBS,
 };
 
 export async function runJob(deps, name, nowMs = Date.now(), input = {}) {
