@@ -1,0 +1,71 @@
+# One-time: lets the GitHub Actions workflow deploy without access keys.
+# Deploy once from AWS CloudShell (any region, IAM is global):
+#   aws cloudformation deploy --stack-name wangjai-github-oidc \
+#     --template-file github-oidc.yaml --capabilities CAPABILITY_NAMED_IAM \
+#     --parameter-overrides GitHubRepo=OWNER/REPO
+# Then copy the DeployRoleArn output into the GitHub repo variable AWS_DEPLOY_ROLE_ARN.
+# If the account already has the GitHub OIDC provider, add CreateOidcProvider=false.
+AWSTemplateFormatVersion: '2010-09-09'
+Description: GitHub Actions OIDC provider + deploy role (assumes only the CDK bootstrap roles)
+
+Parameters:
+  GitHubRepo:
+    Type: String
+    Description: owner/repo that may deploy, e.g. myname/claude
+    AllowedPattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+  Branch:
+    Type: String
+    Default: main
+    Description: Only workflow runs on this branch may assume the role
+  CreateOidcProvider:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  RoleName:
+    Type: String
+    Default: wangjai-github-deploy
+
+Conditions:
+  MakeProvider: !Equals [!Ref CreateOidcProvider, 'true']
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref RoleName
+      Description: GitHub Actions deploy (CDK). Can only assume the CDK bootstrap roles.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:ref:refs/heads/${Branch}
+      Policies:
+        - PolicyName: assume-cdk-bootstrap-roles
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: sts:AssumeRole
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-*
+              - Effect: Allow
+                Action: ['ssm:GetParameter', 'ssm:GetParameters']
+                Resource: !Sub arn:${AWS::Partition}:ssm:*:${AWS::AccountId}:parameter/cdk-bootstrap/*
+
+Outputs:
+  DeployRoleArn:
+    Value: !GetAtt DeployRole.Arn
+    Description: Put this in GitHub → Settings → Secrets and variables → Actions → Variables → AWS_DEPLOY_ROLE_ARN

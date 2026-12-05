@@ -1,0 +1,64 @@
+name: Deploy Wangjai (AWS)
+
+# Deploys pai-duay-gan/ (web + Lambda API + LINE agent) to AWS with CDK.
+# Manual only (Actions tab -> Run workflow). One-time setup: pai-duay-gan/docs/DEPLOY-AWS.md
+# Credentials: GitHub OIDC -> IAM role in repo variable AWS_DEPLOY_ROLE_ARN (no access keys).
+# Optional repo variables: ALERT_EMAIL, BEDROCK_MODEL_ID, DOMAIN_NAME.
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: deploy-aws
+  cancel-in-progress: false
+
+permissions:
+  id-token: write   # OIDC token for AWS
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pai-duay-gan
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            pai-duay-gan/package-lock.json
+            pai-duay-gan/infra/package-lock.json
+
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix infra
+
+      - name: Unit tests (pricing, rules, repository, LINE agent, payments, scheduler)
+        run: npm test
+
+      - name: Build web (fills brand from brand.config.json)
+        run: npm run build:web
+
+      - name: Infra tests (templates, IAM, cdk-nag)
+        run: npm test --prefix infra
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-southeast-7
+
+      - name: CDK deploy (us-east-1 edge stack + ap-southeast-7 main stack, uploads web/dist, invalidates CloudFront)
+        working-directory: pai-duay-gan/infra
+        run: >
+          npx cdk deploy --all --require-approval never
+          -c alertEmail="${{ vars.ALERT_EMAIL }}"
+          -c bedrockModelId="${{ vars.BEDROCK_MODEL_ID }}"
+          -c domainName="${{ vars.DOMAIN_NAME }}"

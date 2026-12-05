@@ -1,0 +1,24 @@
+{
+  "name": "wangjai-infra",
+  "private": true,
+  "version": "1.0.0",
+  "description": "AWS CDK v2 app: web (S3 + CloudFront + WAF), API (HTTP API + Lambda), DynamoDB, Bedrock guardrail, schedules, alarms, budgets",
+  "scripts": {
+    "synth": "cdk synth --all",
+    "test": "node --import tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "2.278.0",
+    "cdk-nag": "2.38.2",
+    "constructs": "10.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "aws-cdk": "2.1149.0",
+    "esbuild": "0.28.2",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  },
+  "type": "module"
+}

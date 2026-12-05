@@ -1,34 +1,50 @@
-# ไปด้วยกัน (Pai Duay Gan)
+# วางใจ (Wangjai) — ระบบจอง หลังบ้าน และบอท LINE
 
-บริการผู้ช่วยพาผู้สูงอายุไปหาหมอและทำธุระในกรุงเทพฯ รับถึงบ้าน อยู่ด้วยตลอดนัด ส่งกลับถึงบ้าน
+บริการผู้ช่วยไปรับผู้สูงอายุที่บ้าน พาไปทุกธุระ (โรงพยาบาล ธนาคาร ราชการ ซื้อของ วัด งานครอบครัว สนามบิน ฯลฯ) อยู่ด้วยตลอด ส่งกลับถึงบ้าน ในกรุงเทพฯ
+ชื่อแบรนด์ LINE ID เว็บไซต์ และรหัสนัด (`WJ-0001`) อยู่ที่เดียว: `brand.config.json` (โฟลเดอร์ยังชื่อ `pai-duay-gan/` ตามเดิม)
 
-## ไฟล์ในโฟลเดอร์นี้
+## โครงสร้าง
 
-| ไฟล์ | ใช้ทำอะไร |
+| ที่อยู่ | ใช้ทำอะไร |
 | --- | --- |
-| `site/public/index.html` | เว็บไซต์หน้าเดียว (ไม่ต้อง build) |
-| `site/public/book.html` | ฟอร์มจองออนไลน์ (ทุกธุระ) |
-| `site/public/admin/` | หลังบ้าน: นัด ผู้ช่วย ค่าผู้ช่วย ลูกค้า ค่าใช้จ่าย รายงาน QR พร้อมเพย์ ตั้งค่า PDPA |
-| `site/public/terms.html`, `site/public/privacy.html` | หน้าเงื่อนไขบริการและนโยบายความเป็นส่วนตัว (ร่าง รอนักกฎหมาย) |
-| `site/public/shared/` | สูตรราคา/ยกเลิก, QR พร้อมเพย์, กฎฟอร์ม ใช้ร่วมกันทั้งหน้าเว็บ API และ test |
-| `site/functions/` | API (Cloudflare Pages Functions) |
-| `site/migrations/` | โครงสร้างฐานข้อมูล D1 |
-| `site/tests/` | unit test (`npm test`) และ e2e (`npm run test:e2e`) |
-| `site/DEPLOY.md` | ขั้นตอนเปิดใช้ สำรองข้อมูล เปลี่ยนรหัสผ่าน |
-| `site/body.html` | เนื้อหาหน้าแรก แบบที่ใช้แสดงตัวอย่างบน claude.ai (ไม่ deploy) |
-| `templates/booking-tracker.csv` | หัวคอลัมน์ชีตติดตามนัด นำเข้า Google Sheets ได้เลย |
-| `templates/pai-duay-gan-operations.xlsx` | ไฟล์บริหารนัด ค่าผู้ช่วย ค่าใช้จ่าย และกำไรรายเดือน (มีสูตรคำนวณ) สร้างใหม่ได้ด้วย `python3 tools/make_workbook.py` |
-| `assets/out/` | รูป Instagram 6 รูป เมนู LINE ใบปลิว A5 (PDF) การ์ดผู้ช่วย (PDF) และ QR LINE |
-| `assets/src/` + `assets/build.js` | ต้นฉบับของรูปทั้งหมด แก้ `assets/config.json` แล้วรัน `npm install && node build.js` เพื่อสร้างใหม่ |
+| `brand.config.json` | ชื่อแบรนด์ (ไทย/อังกฤษ) LINE ID ลิงก์ LINE เว็บไซต์ เบอร์เจ้าของ prefix รหัสนัด ภูมิภาค AWS |
+| `web/src/` | หน้าเว็บ: `index.html`, `book.html` ฟอร์มจอง, `pay.html` หน้า QR ชำระเงิน, `admin/` หลังบ้าน, `terms/privacy`, `shared/` สูตรราคา/ยกเลิก/โปร/2 ท่าน/ค่าเย็น, QR พร้อมเพย์, กฎฟอร์ม (ใช้ร่วมกับ backend และ test) |
+| `web/build.mjs` | สร้าง `web/dist/` จาก `web/src/` แทน `{{BRAND_TH}}` `{{BRAND_EN}}` `{{LINE_ID}}` `{{LINE_URL}}` `{{WEBSITE}}` `{{BOOKING_PREFIX}}` |
+| `backend/src/routes/` | API สาธารณะ (`/api/config`, `/api/availability`, `/api/bookings`, `/api/pay/:id`) และหลังบ้าน (`/api/admin/*`) |
+| `backend/src/repo/` | ชั้นข้อมูล: `dynamo.js` (DynamoDB ตารางเดียว) และ `memory.js` (ทดสอบ/รันในเครื่อง) ใช้สัญญาเดียวกัน (`contract.js`) |
+| `backend/src/agent/` | บอท LINE: ตรวจลายเซ็น webhook, กฎบังคับในโค้ด (`policy.js`), เครื่องมือ (`tools.js`), Bedrock Converse loop (`agent.js`) |
+| `backend/src/payments/` | ผู้ให้บริการรับเงิน: `opn.js` (Opn/Omise PromptPay อัตโนมัติ) และ `static-promptpay.js` (QR พร้อมเพย์ธรรมดา) + webhook |
+| `backend/src/scheduler/jobs.js` | เตือน 19:00, ยกเลิกเมื่อไม่ชำระ, ยอดส่วนเพิ่มหลังนัด, สรุป 07:00 ให้เจ้าของ, ชวนจองนัดครั้งหน้า |
+| `backend/src/handlers/` | Lambda handlers (api, admin, line-webhook, line-agent, payment-webhook, scheduler) |
+| `backend/dev-server.mjs` | รันทั้งระบบในเครื่องด้วย Node http + ฐานข้อมูลในหน่วยความจำ |
+| `infra/` | AWS CDK v2 (TypeScript): stack `Wangjai` (ap-southeast-7) และ `WangjaiEdge` (us-east-1: WAF ใบรับรอง งบประมาณ) |
+| `infra/bootstrap-github-oidc/` | CloudFormation ครั้งเดียวสำหรับให้ GitHub Actions deploy ด้วย OIDC |
+| `tests/unit/` | สูตรราคา ยกเลิก QR ฟอร์ม |
+| `tests/backend/` | repository (memory + DynamoDB จำลอง), บอท LINE, การชำระเงิน, งานตามเวลา, webhook, adapter |
+| `tests/e2e.mjs` | Playwright ทดสอบหน้าเว็บ + หลังบ้านทั้งระบบผ่าน dev server |
+| `docs/DEPLOY-AWS.md` | ขั้นตอนเปิดใช้บน AWS / LINE / Opn, เปลี่ยนชื่อแบรนด์, ค่าใช้จ่าย, rollback |
+| `assets/` | รูป Instagram เมนู LINE ใบปลิว การ์ดผู้ช่วย (`node build.js` อ่านแบรนด์จาก `brand.config.json`) |
+| `templates/`, `tools/` | ชีตติดตามนัด, ไฟล์ Excel บริหาร, `hash-password.mjs` |
+| `aws/architecture.html` | แผนสถาปัตยกรรมที่อนุมัติแล้ว |
+| `web/preview-body.html` | เนื้อหาหน้าแรกสำหรับแสดงตัวอย่างบน claude.ai (ไม่ deploy, placeholder แบรนด์ต้องแทนเอง) |
 
-## ต้องแก้ก่อนเปิดเว็บจริง
+## รันในเครื่อง
 
-- LINE ID `@paiduaygan` เป็นค่าตัวอย่าง แก้ให้ตรงกับ LINE OA จริง (มี 2 จุดใน `site/public/index.html` และตั้งในหลังบ้าน → ตั้งค่า)
-- ราคาเป็นราคาตั้งต้น รอผลสำรวจคู่แข่งและผลนัดทดลอง
-- ต้องได้คำตอบจาก สบส. (1426) และสำนักงานเขตเรื่องใบอนุญาตก่อนเปิดรับเงิน
+```bash
+cd pai-duay-gan
+npm install
+npm run dev                 # http://localhost:8788  หลังบ้านรหัส change-me-local (หรือ ADMIN_PASSWORD=...)
+npm test                    # unit + backend tests
+npm run test:e2e            # Playwright (ใช้ Chromium ที่ติดตั้งไว้)
+cd infra && npm install && npm test && npx cdk synth   # ต้อง npm run build:web ก่อน synth
+```
+dev server ไม่ส่ง LINE จริง (พิมพ์ข้อความลง console) และไม่มี Bedrock (บอทตอบว่าขัดข้อง)
 
 ## Deploy
+GitHub Actions → **Deploy Wangjai (AWS)** → Run workflow (`.github/workflows/deploy-aws.yml`) ดูการตั้งค่าครั้งแรกใน `docs/DEPLOY-AWS.md`
 
-ดูขั้นตอนทั้งหมดใน `site/DEPLOY.md` (สร้าง D1, ใส่ id ใน `site/wrangler.toml`, ตั้ง secret `ADMIN_PASSWORD`/`SESSION_SECRET`)
-Workflow `.github/workflows/deploy-paiduaygan.yml` รันเมื่อกดเอง (workflow_dispatch) และจะเห็นปุ่ม Run ก็ต่อเมื่อไฟล์นี้อยู่บน branch หลักแล้ว
-ใช้ secret `CLOUDFLARE_API_TOKEN` ตัวเดียวกับเว็บ Iceland แต่ต้องมีสิทธิ์ D1 เพิ่ม
+## ต้องแก้ก่อนเปิดใช้จริง
+- `brand.config.json`: LINE ID `@wangjai` และเว็บไซต์ `wangjai.example` เป็นค่าตัวอย่าง
+- ราคาเป็นราคาตั้งต้น รอผลสำรวจคู่แข่งและนัดทดลอง
+- ต้องได้คำตอบจาก สบส. (1426) และสำนักงานเขตเรื่องใบอนุญาตก่อนเปิดรับเงิน
+- เงื่อนไขบริการ/นโยบายความเป็นส่วนตัวยังเป็นร่าง ต้องเพิ่มเรื่องบอทอัตโนมัติ การประมวลผลด้วย AI (Bedrock อาจข้ามภูมิภาค) และการเก็บประวัติแชต 30 วัน

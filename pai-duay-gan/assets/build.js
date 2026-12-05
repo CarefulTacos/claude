@@ -1,16 +1,20 @@
 // Renders all brand assets from src/*.html into out/.
-// Change LINE ID, website or owner phone in config.json, then: npm install && node build.js
+// Brand name, LINE ID, website and owner phone come from ../brand.config.json (the single source
+// of truth for the brand). config.json only holds asset-specific overrides (optional).
+// Then: npm install && node build.js
 const fs = require('fs'), path = require('path');
 const QRCode = require('qrcode');
 const { chromium } = require('playwright');
-const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8'));
+const brand = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'brand.config.json'), 'utf8'));
+const local = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8'));
+const cfg = { brandTh: brand.brandTh, brandEn: brand.brandEn, lineId: brand.lineId, website: brand.website, ownerPhone: brand.ownerPhone, ...local };
 const SRC = path.join(__dirname, 'src'), OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
-const lineUrl = 'https://line.me/R/ti/p/' + encodeURIComponent(cfg.lineId);
+const lineUrl = brand.lineUrl || 'https://line.me/R/ti/p/' + encodeURIComponent(cfg.lineId);
 
 function fill(file) {
   const html = fs.readFileSync(path.join(SRC, file), 'utf8')
-    .replaceAll('{{LINE_ID}}', cfg.lineId).replaceAll('{{OWNER_PHONE}}', cfg.ownerPhone).replaceAll('{{WEBSITE}}', cfg.website);
+    .replaceAll('{{BRAND_TH}}', cfg.brandTh).replaceAll('{{BRAND_EN}}', cfg.brandEn).replaceAll('{{LINE_ID}}', cfg.lineId).replaceAll('{{OWNER_PHONE}}', cfg.ownerPhone).replaceAll('{{WEBSITE}}', cfg.website);
   const tmp = path.join(SRC, '_build_' + file);
   fs.writeFileSync(tmp, html);
   return 'file://' + tmp;

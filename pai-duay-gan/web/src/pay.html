@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>ชำระเงิน · {{BRAND_TH}}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="/assets/app.css">
+<style>
+main{padding-block:28px 56px;display:grid;gap:16px}
+.amount{font-family:var(--f-display);font-size:2.2rem;font-variant-numeric:tabular-nums}
+.qr{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:16px;display:grid;place-items:center}
+.qr svg,.qr img{width:min(280px,100%);height:auto}
+.code{font-family:var(--f-mono);color:var(--jade)}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="wrap"><a class="brand" href="/">{{BRAND_TH}}</a></div></header>
+<main class="wrap" style="max-width:520px">
+  <h1>ชำระเงิน</h1>
+  <div id="box"><p class="muted">กำลังโหลด…</p></div>
+  <p class="small muted">สแกนด้วยแอปธนาคารใดก็ได้ ยอดเงินกรอกให้แล้ว ถ้ามีปัญหาทักทาง LINE <a href="{{LINE_URL}}" target="_blank" rel="noopener">{{LINE_ID}}</a></p>
+</main>
+<script src="/vendor/qrcode-generator-2.0.4.js"></script>
+<script type="module" src="/assets/pay.js"></script>
+</body>
+</html>

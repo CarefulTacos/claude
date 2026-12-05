@@ -1,0 +1,29 @@
+{
+  "name": "wangjai",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Booking + back office + LINE agent on AWS (Lambda, DynamoDB, Bedrock). Brand: see brand.config.json",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build:web": "node web/build.mjs",
+    "dev": "node web/build.mjs && node backend/dev-server.mjs",
+    "test": "node --test tests/unit/*.test.mjs tests/backend/*.test.mjs",
+    "test:e2e": "node web/build.mjs && node tests/e2e.mjs",
+    "test:infra": "cd infra && npm test",
+    "hash-password": "node tools/hash-password.mjs"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1185.0",
+    "@aws-sdk/client-dynamodb": "^3.1185.0",
+    "@aws-sdk/client-lambda": "^3.1185.0",
+    "@aws-sdk/client-secrets-manager": "^3.1185.0",
+    "@aws-sdk/lib-dynamodb": "^3.1185.0",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

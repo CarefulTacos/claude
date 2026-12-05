@@ -1,5 +1,3 @@
 {
-  "lineId": "@paiduaygan",
-  "website": "pai-duay-gan.pages.dev",
-  "ownerPhone": "[เบอร์เจ้าของ]"
+  "_comment": "Brand name, LINE ID, website and owner phone are read from ../brand.config.json. Add a key here only to override it for the printed assets."
 }

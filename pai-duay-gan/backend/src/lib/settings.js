@@ -1,0 +1,81 @@
+import { DEFAULT_SETTINGS } from '../../../web/src/shared/pricing.js';
+
+/** Settings that only the backend / LINE agent uses (added for the AWS version). */
+export const BACKEND_DEFAULTS = Object.freeze({
+  payment_provider: 'static_promptpay', // 'opn' = Opn Payments PromptPay (auto-confirmed), 'static_promptpay' = owner marks paid
+  auto_refund_limit: 1500,              // refunds up to this amount (baht) are executed automatically via the provider
+  owner_line_user_id: '',               // LINE userId (U...) of the owner: handoffs + 07:00 digest
+  bot_enabled: true,                    // LINE agent answers automatically
+  reschedule_min_hours: 24,             // the bot reschedules on its own only if pickup is more than this many hours away
+});
+
+export const PAYMENT_PROVIDERS = ['static_promptpay', 'opn'];
+
+export async function loadSettings(repo, brand) {
+  const saved = (await repo.getSettings()) || {};
+  const s = { ...structuredClone(DEFAULT_SETTINGS), ...BACKEND_DEFAULTS, ...saved };
+  if (!s.line_id && brand) s.line_id = brand.lineId;
+  return s;
+}
+
+/** Persist settings. A line_id equal to the brand default is not stored, so changing
+ *  brand.config.json later still updates it. */
+export async function saveSettings(repo, s, brand) {
+  const out = { ...s };
+  if (brand && out.line_id === brand.lineId) out.line_id = '';
+  await repo.saveSettings(out);
+}
+
+const int = (v, lo, hi) => {
+  const n = Number(v);
+  if (!Number.isFinite(n) || Math.round(n) !== n || n < lo || n > hi) return null;
+  return n;
+};
+
+/** Validate settings posted from the admin screen. Returns {errors, value}. */
+export function validateSettings(input, current) {
+  const e = {};
+  const v = { ...current };
+  const numFields = {
+    ot_block_min: [5, 240], ot_customer: [0, 100000], ot_assistant: [0, 100000],
+    surcharge_customer: [0, 100000], surcharge_assistant: [0, 100000], second_person_surcharge_percent: [0, 200], evening_surcharge: [0, 100000], max_per_day: [1, 50],
+    lead_days: [0, 60], promo_percent: [0, 100], promo_remaining: [0, 100000], payment_hours: [1, 240], pdpa_days: [30, 3650],
+    auto_refund_limit: [0, 100000], reschedule_min_hours: [0, 240],
+  };
+  for (const [k, [lo, hi]] of Object.entries(numFields)) {
+    if (input[k] === undefined) continue;
+    const n = int(input[k], lo, hi);
+    if (n === null) e[k] = `ต้องเป็นจำนวนเต็ม ${lo}-${hi}`; else v[k] = n;
+  }
+  for (const k of ['promptpay_id', 'line_id', 'owner_phone', 'confirm_within', 'owner_line_user_id']) {
+    if (input[k] === undefined) continue;
+    const s = String(input[k] ?? '').trim();
+    if (s.length > 100) e[k] = 'ยาวเกินไป'; else v[k] = s;
+  }
+  if (v.promptpay_id && !/^[\d-]{10,20}$/.test(v.promptpay_id)) e.promptpay_id = 'ใส่เบอร์มือถือหรือเลขประจำตัว 13 หลัก';
+  if (v.owner_line_user_id && !/^U[0-9a-f]{32}$/.test(v.owner_line_user_id)) e.owner_line_user_id = 'LINE userId ขึ้นต้นด้วย U ตามด้วย 32 ตัวอักษร';
+  if (input.payment_provider !== undefined) {
+    if (!PAYMENT_PROVIDERS.includes(input.payment_provider)) e.payment_provider = 'เลือก static_promptpay หรือ opn'; else v.payment_provider = input.payment_provider;
+  }
+  if (input.bot_enabled !== undefined) v.bot_enabled = input.bot_enabled === true || input.bot_enabled === 'on' || input.bot_enabled === 'true' || input.bot_enabled === 1;
+  if (input.outer_districts !== undefined) {
+    const list = Array.isArray(input.outer_districts) ? input.outer_districts : String(input.outer_districts).split(/[,\n]/);
+    v.outer_districts = list.map((s) => String(s).trim()).filter(Boolean).slice(0, 50);
+  }
+  if (input.packages !== undefined) {
+    if (!Array.isArray(input.packages) || input.packages.length < 1 || input.packages.length > 10) e.packages = 'ต้องมีแพ็กเกจ 1-10 รายการ';
+    else {
+      const keys = new Set();
+      v.packages = input.packages.map((p, i) => {
+        const key = String(p.key || '').trim();
+        const out = { key, name: String(p.name || '').trim().slice(0, 80), hours: int(p.hours, 1, 24), price: int(p.price, 0, 1e6), pay: int(p.pay, 0, 1e6) };
+        if (!/^[a-z0-9_]{1,20}$/.test(key) || keys.has(key)) e[`packages.${i}.key`] = 'รหัสแพ็กเกจต้องเป็น a-z 0-9 และไม่ซ้ำ';
+        if (!out.name) e[`packages.${i}.name`] = 'ต้องมีชื่อ';
+        if (out.hours === null || out.price === null || out.pay === null) e[`packages.${i}.price`] = 'ชั่วโมง ราคา ค่าผู้ช่วย ต้องเป็นจำนวนเต็ม';
+        keys.add(key);
+        return out;
+      });
+    }
+  }
+  return { errors: e, value: v };
+}

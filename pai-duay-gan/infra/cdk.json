@@ -1,0 +1,13 @@
+{
+  "app": "npx tsx bin/app.ts",
+  "context": {
+    "alertEmail": "",
+    "domainName": "",
+    "bedrockModelId": "REPLACE_WITH_BEDROCK_INFERENCE_PROFILE_ID",
+    "nag": true,
+    "@aws-cdk/aws-lambda:recognizeLayerVersion": true,
+    "@aws-cdk/core:checkSecretUsage": true,
+    "@aws-cdk/aws-iam:minimizePolicies": true,
+    "@aws-cdk/core:target-partitions": ["aws"]
+  }
+}
