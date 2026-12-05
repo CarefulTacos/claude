@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>พอร์ทัลผู้ช่วย · {{BRAND_TH}}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="/assets/app.css">
+<style>
+main{padding-block:20px 64px;display:grid;gap:18px;max-width:720px}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line)}
+.tabs button{font:inherit;font-weight:600;background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;color:var(--muted);cursor:pointer;min-height:46px}
+.tabs button[aria-selected=true]{color:var(--jade);border-bottom-color:var(--jade)}
+.mod{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer;width:100%;font:inherit;color:inherit;text-align:left}
+.mod:hover{border-color:var(--jade)}
+.mod .t{font-weight:600}
+.progress{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.progress i{display:block;height:100%;background:var(--jade)}
+.lesson li{margin-bottom:8px}
+.q{border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:8px;background:var(--bg)}
+.q.right{border-color:var(--jade)} .q.wrong{border-color:var(--danger)}
+.q label{display:flex;gap:10px;align-items:flex-start;font-weight:400;cursor:pointer}
+.q input{width:20px;height:20px;flex:none;margin-top:4px;accent-color:var(--jade)}
+.chat{display:grid;gap:10px;max-height:52vh;overflow:auto;padding:4px}
+.bubble{max-width:85%;padding:10px 14px;border-radius:16px;white-space:pre-wrap}
+.bubble.persona{background:var(--marigold-soft);justify-self:start;border-bottom-left-radius:4px}
+.bubble.trainee{background:var(--jade-soft);justify-self:end;border-bottom-right-radius:4px}
+.crit{display:flex;gap:8px;align-items:flex-start}
+.job dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:0}
+.job dt{color:var(--muted);font-size:.9rem} .job dd{margin:0}
+.stamp{font-size:.85rem;color:var(--jade);font-weight:600}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="wrap"><span class="brand">{{BRAND_TH}} · ผู้ช่วย</span><span id="who" class="small muted"></span></div></header>
+<main class="wrap" id="app" aria-live="polite">
+  <p class="muted">กำลังโหลด…</p>
+</main>
+<script type="module" src="/assets/staff.js"></script>
+</body>
+</html>
