@@ -551,6 +551,22 @@ try {
   await page.waitForSelector('.item');
   check('trainee shows training chip in assistants list', (await page.textContent('#view, main')).includes('กำลังเทรน'));
 
+  // ===== AI team office =====
+  await page.goto(BASE + '/admin/#/team');
+  await page.waitForSelector('.npc');
+  eq('office shows all 10 characters', await page.$$eval('.npc', (x) => x.length), 10);
+  await page.click('.npc[data-role=concierge]');
+  await page.waitForSelector('#sheet[open] #rename');
+  await page.fill('#rename [name=n]', 'น้องใจ');
+  await page.click('#rename button[type=submit]');
+  await page.waitForFunction(() => document.querySelector('.npc[data-role=concierge] .plate b')?.textContent === 'น้องใจ');
+  r = await inPage(page, '/api/admin/team');
+  check('renamed character saved', r.body.characters.find((c) => c.role === 'concierge').name === 'น้องใจ', JSON.stringify(r.body.characters[0]));
+  await page.evaluate(() => { const s = document.querySelector('#slider'); s.value = '600'; s.dispatchEvent(new Event('input')); });
+  check('replay clock moves to 10:00', (await page.textContent('#clockl')).includes('10:00'));
+  await shot(page, 'admin-team-390.png');
+  await noOverflow(page, 'team office 390px');
+
   // ===== logout + rate limit =====
   await page.goto(BASE + '/admin/#/');
   await page.waitForSelector('#menu-btn');

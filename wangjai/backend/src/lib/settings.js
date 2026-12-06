@@ -25,9 +25,11 @@ export const BACKEND_DEFAULTS = Object.freeze({
   agents_bookkeeper_enabled: true,      // reads payment slips in LINE (owner confirms), Monday pay summary
   agents_marketer_enabled: true,        // Thursday draft posts for the owner
   agents_manager_enabled: true,         // watches all agents and jobs: hourly check (may pause a broken agent), 07:10 report
+  agent_names: {},                      // { role: name } the owner's names for the AI team characters (office page)
   agents_paused: {},                    // { flag: { at, reason, cleared_at? } } written by the manager, cleared when the owner turns it back on
 });
 
+export const AGENT_ROLES = ['concierge', 'reviewer', 'owner_brief', 'auditor', 'trainer', 'coordinator', 'recruiter', 'bookkeeper', 'marketer', 'manager'];
 export const AGENT_FLAGS = ['agents_reviewer_enabled', 'agents_owner_brief_enabled', 'agents_audit_enabled',
   'agents_coordinator_enabled', 'agents_recruiter_enabled', 'agents_bookkeeper_enabled', 'agents_marketer_enabled', 'agents_manager_enabled'];
 
@@ -100,6 +102,18 @@ export function validateSettings(input, current) {
   const flag = (x) => x === true || x === 'on' || x === 'true' || x === 1;
   if (input.bot_enabled !== undefined) v.bot_enabled = flag(input.bot_enabled);
   for (const k of AGENT_FLAGS) if (input[k] !== undefined) v[k] = flag(input[k]);
+  if (input.agent_names !== undefined) {
+    const n = input.agent_names && typeof input.agent_names === 'object' && !Array.isArray(input.agent_names) ? input.agent_names : null;
+    if (!n) e.agent_names = 'รูปแบบชื่อไม่ถูกต้อง';
+    else {
+      const out = {};
+      for (const role of AGENT_ROLES) {
+        const s = String(n[role] ?? '').replace(/[<>]/g, '').trim();
+        if (s.length > 20) e.agent_names = 'ชื่อยาวได้ไม่เกิน 20 ตัวอักษร'; else if (s) out[role] = s;
+      }
+      v.agent_names = out;
+    }
+  }
   if (input.outer_districts !== undefined) {
     const list = Array.isArray(input.outer_districts) ? input.outer_districts : String(input.outer_districts).split(/[,\n]/);
     v.outer_districts = list.map((s) => String(s).trim()).filter(Boolean).slice(0, 50);

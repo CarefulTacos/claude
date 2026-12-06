@@ -9,6 +9,7 @@ import { TOOL_SPECS, guardedRunTool } from './tools.js';
 import { reviewReply } from './review.js';
 import { maskPii } from './team.js';
 import { bkkToday } from '../../../web/src/shared/booking-rules.js';
+import { markBusy, logActivity, conciergeOutcome } from '../lib/activity.js';
 import { systemPrompt } from './prompt.js';
 import {
   isEmergency, EMERGENCY_REPLY, isMedicalAdviceRequest, MEDICAL_REFUSAL, looksLikeMedicalAdvice,
@@ -60,7 +61,23 @@ async function remember(deps, userId, conv, userText, replyText) {
  * Handle one text message from a LINE user. Returns { messages, path } where messages are LINE
  * message objects/strings to reply with and path says which rule produced them (for tests/logs).
  */
-export async function handleText(deps, { userId, text, displayName = '' }) {
+export async function handleText(deps, input) {
+  const t0 = Date.now();
+  const ref = userRef(input.userId);
+  const busy = markBusy(deps.repo, 'concierge', 'chat', ref, t0);
+  let r;
+  try {
+    r = await handleTextInner(deps, input);
+    return r;
+  } finally {
+    await busy;
+    const created = r && r.effects ? (r.effects.bookingsCreated || []).length : 0;
+    const o = conciergeOutcome(r ? r.path : 'error', created);
+    await logActivity(deps.repo, { role: 'concierge', kind: 'chat', outcome: o.outcome, ref, ms: Date.now() - t0, note: o.note });
+  }
+}
+
+async function handleTextInner(deps, { userId, text, displayName = '' }) {
   const settings = await loadSettings(deps.repo, deps.brand);
   const conv = await deps.repo.getConversation(userId);
   conv.state ||= {};

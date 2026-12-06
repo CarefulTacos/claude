@@ -1,5 +1,6 @@
 // {{BRAND_TH}} back office: vanilla JS single-page app with hash routes.
 // Every value from the server is escaped through html`` before it reaches the DOM.
+import { teamPage } from './team.js';
 import { promptpayPayload } from '../shared/promptpay.js';
 
 // ---------- helpers ----------
@@ -928,6 +929,7 @@ const ROUTES = [
   [/^\/pdpa$/, pdpa],
   [/^\/approvals$/, (m, p) => approvals(p)],
   [/^\/applications$/, applications],
+  [/^\/team$/, () => teamPage({ html, raw, api, mount, toast })],
 ];
 async function route() {
   const h = location.hash.replace(/^#/, '') || '/';

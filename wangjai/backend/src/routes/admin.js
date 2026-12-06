@@ -38,6 +38,7 @@ const routes = [
   ['GET', 'pdpa', O.pdpaPreview],
   ['POST', 'pdpa/anonymize', O.pdpaAnonymize],
   ['POST', 'refunds/:ref/done', O.markRefundDone],
+  ['GET', 'team', O.team],
   ['GET', 'approvals', O.listApprovals],
   ['POST', 'approvals/:apr/decide', O.decide],
 ];

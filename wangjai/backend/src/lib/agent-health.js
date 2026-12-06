@@ -1,6 +1,8 @@
 // What the manager agent watches: per-day counters of every agent call (ok / failed / error / held / blocked /
 // rejected) and every scheduled job run, kept as atomic counters in the table (expire after 40 days).
 // instrumentAgents wraps deps.agents once, so every caller is counted without changing call sites.
+// It also writes the activity line shown in the "AI team office" page (lib/activity.js).
+import { markBusy, logActivity, refOf, TASK_LABEL } from './activity.js';
 
 const TTL_DAYS = 40;
 const bkkDay = (ms) => Math.floor((ms / 1000 + 7 * 3600) / 86400); // day number, Bangkok
@@ -33,12 +35,20 @@ function outcomeOf(role, kind, r) {
 export function instrumentAgents(agents, repo, now = () => Date.now()) {
   if (!agents || agents.instrumented) return agents;
   const wrap = (role, kind, fn) => async (...a) => {
+    const t0 = now();
+    const ref = refOf(a.slice(1));
+    const busy = markBusy(repo, role, kind, ref, t0);
     try {
       const r = await fn(...a);
-      await countMetric(repo, `${role}.${kind}.${outcomeOf(role, kind, r)}`, now());
+      const outcome = outcomeOf(role, kind, r);
+      await busy;
+      await countMetric(repo, `${role}.${kind}.${outcome}`, now());
+      await logActivity(repo, { role, kind, outcome, ref, ms: now() - t0, note: TASK_LABEL[`${role}.${kind}`] || kind }, now());
       return r;
     } catch (err) {
+      await busy;
       await countMetric(repo, `${role}.${kind}.error`, now());
+      await logActivity(repo, { role, kind, outcome: 'error', ref, ms: now() - t0, note: `${TASK_LABEL[`${role}.${kind}`] || kind}: ระบบล่ม` }, now());
       throw err;
     }
   };

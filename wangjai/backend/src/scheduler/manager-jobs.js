@@ -14,6 +14,7 @@ import { audit } from '../lib/bookings.js';
 import { nowIso } from '../lib/http.js';
 import { staffAgent } from '../lib/staff.js';
 import { agentStats, jobStats, AGENT_KINDS, dayWindow } from '../lib/agent-health.js';
+import { logActivity, CHARACTERS } from '../lib/activity.js';
 import { bkkToday, addDays } from '../../../web/src/shared/booking-rules.js';
 
 export const PAUSABLE = {
@@ -86,6 +87,7 @@ export async function managerCheck(deps, s, nowMs) {
       await saveSettings(deps.repo, settings, deps.brand);
       await audit(deps.repo, 'manager', null, 'settings', `ผู้จัดการ AI พัก${ROLE_TH[role]}: ${why}`);
       paused.push(role);
+      await logActivity(deps.repo, { role: 'manager', kind: 'pause', outcome: 'held', note: `พัก${(CHARACTERS.find((c) => c.role === role) || {}).name || ROLE_TH[role]} (${ROLE_TH[role]}): ${why}` }, nowMs);
       alerts.push(`⏸ พัก${ROLE_TH[role]}แล้ว (${why}) งานส่วนนี้จะส่งให้คุณทำเองเหมือนตอนปิด เปิดกลับได้ในหลังบ้าน → ตั้งค่า → ทีม AI`);
     } else if (!flag && fresh(`broken.${role}`)) {
       rec.keys.push(`broken.${role}`);
@@ -104,6 +106,8 @@ export async function managerCheck(deps, s, nowMs) {
     await notifyOwner(deps, s, `🧭 ผู้จัดการ AI\n${alerts.join('\n')}`);
     await deps.repo.putRecord('manager', id, rec, { ttlDays: 3 });
   }
+  await logActivity(deps.repo, { role: 'manager', kind: 'check', outcome: alerts.length ? 'held' : 'ok',
+    note: alerts.length ? `เดินตรวจทีม: แจ้งเจ้าของ ${alerts.length} เรื่อง${paused.length ? ` พัก ${paused.length} ตัว` : ''}` : 'เดินตรวจทีม: ทุกคนปกติ' }, nowMs);
   return { paused, alerts };
 }
 

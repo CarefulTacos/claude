@@ -9,6 +9,7 @@ import { toCsv, csvResponse } from '../lib/csv.js';
 import { issuePortalToken, revokePortalToken, portalLink, TRAINING_STATUS } from '../lib/staff.js';
 import { ledger, computeMoney, cancellationFor } from '../../../web/src/shared/pricing.js';
 import { bkkToday, addDays, isYmd, isTime, normalizePhone, PURPOSES } from '../../../web/src/shared/booking-rules.js';
+import { CHARACTERS, TASK_LABEL, OUTCOME_LABEL, BUSY_STALE_MS, listActivity } from '../lib/activity.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const monthOf = (ymd) => ymd.slice(0, 7);
@@ -448,4 +449,29 @@ export async function pdpaAnonymize({ request, repo }) {
   }
   await audit(repo, 'admin', null, 'pdpa', `ลบข้อมูลสุขภาพ/เบอร์/ที่อยู่ ของนัดก่อน ${before} จำนวน ${targets.length} รายการ`);
   return json({ ok: true, anonymized: targets.length });
+}
+
+// ---------- AI team office (activity log, characters) ----------
+/** GET team?date=YYYY-MM-DD: the cast with their current state, and that day's activity lines (code-made, no PII). */
+export async function team({ repo, brand, url }) {
+  const today = bkkToday();
+  const date = url.searchParams.get('date') || today;
+  if (!isYmd(date) || date > today || date < addDays(today, -30)) return fail(400, 'เลือกวันในช่วง 30 วันล่าสุด');
+  const s = await loadSettings(repo, brand);
+  const now = Object.fromEntries((await repo.listRecords('agentnow')).map((x) => [x.role, x]));
+  const activities = (await listActivity(repo, date)).slice(0, 1500);
+  const nowMs = Date.now();
+  const characters = CHARACTERS.map((c) => {
+    const n = now[c.role] || null;
+    const busy = n && n.state === 'busy' && nowMs - Date.parse(n.started_at) < BUSY_STALE_MS;
+    const p = c.flag ? (s.agents_paused || {})[c.flag] : null;
+    return {
+      role: c.role, name: (s.agent_names || {})[c.role] || c.name, default_name: c.name, title: c.title, zone: c.zone, does: c.does, cannot: c.cannot,
+      enabled: c.flag ? s[c.flag] !== false : true, flag: c.flag,
+      paused: c.flag && s[c.flag] === false && p && !p.cleared_at ? { at: p.at, reason: p.reason } : null,
+      now: busy ? { state: 'busy', kind: n.kind, label: TASK_LABEL[`${c.role}.${n.kind}`] || n.kind, ref: n.ref, since: n.started_at }
+        : { state: 'idle', last_at: n ? n.last_at || null : null, label: n && n.kind ? TASK_LABEL[`${c.role}.${n.kind}`] || n.kind : '', ref: n ? n.ref || '' : '', outcome: n ? n.outcome || '' : '' },
+    };
+  });
+  return json({ ok: true, date, today, characters, activities, tasks: TASK_LABEL, outcomes: OUTCOME_LABEL });
 }
