@@ -7,10 +7,10 @@
 /* VOICE work, technical diagram for the owner
    IDEA an architect's site plan: one route from a family's LINE message to data, AI as its own zone, governance as the ground plate
    PICTURE the system map drawn as zones of real AWS services, request path numbered
-   COLOUR white ground, black ink, concrete planes, safety yellow marks the AI zone and human approval points
+   COLOUR white ground, black ink, pale green planes, Wangjai green (#2FA36B) marks the AI zone and human approval points
    TYPE Hanken Grotesk + IBM Plex Sans Thai
    LAYOUT laptop: title + 3 figures, full-width map; phone: zones stack top to bottom */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ededeb);--muted:light-dark(#5b5b57,#a8a8a2);--plane:light-dark(#ececea,#262624);--edge:light-dark(#cfcfca,#3a3a37);--mark:#ffe600;--markink:#111111;--ok:light-dark(#1f6b3a,#7fd39b);--wait:light-dark(#8a5a00,#f0c060);--no:light-dark(#8a8a84,#7a7a75)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ededeb);--muted:light-dark(#5b5b57,#a8a8a2);--plane:light-dark(#eaf5ee,#1f2a24);--edge:light-dark(#c9dcd1,#3a4a41);--mark:#2fa36b;--markink:#0b2417;--ok:light-dark(#1f6b3a,#7fd39b);--wait:light-dark(#8a5a00,#f0c060);--no:light-dark(#8a8a84,#7a7a75)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hanken Grotesk","IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
@@ -32,7 +32,7 @@ p{margin:0 0 12px;max-width:72ch}
 .zone.ai{background:var(--mark);color:var(--markink)}
 .zone h3{font-size:15px}
 .zone .sub{font-size:13px;color:var(--muted);margin-top:-4px}
-.zone.ai .sub{color:#3d3a00}
+.zone.ai .sub{color:#0f3a24}
 .svc{background:var(--bg);border:1px solid var(--edge);padding:8px 10px;font-size:14px;line-height:1.35}
 .zone.ai .svc{background:#fff;border-color:#111;color:#111}
 .svc b{display:block;font-size:14px}
@@ -82,7 +82,7 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
     <div>
       <h1>วางใจบน AWS</h1>
       <p>รันทุกอย่างแบบ serverless ในภูมิภาคกรุงเทพฯ (ap-southeast-7) แล้วใช้ AI ของ Amazon Bedrock ตอบ LINE เองทั้งหมดตลอด 24 ชั่วโมง ตั้งแต่ตอบคำถาม รับจอง ส่ง QR ชำระเงิน เลื่อน และยกเลิกตามนโยบาย กติกาสำคัญบังคับด้วยโค้ด ไม่ได้ฝากไว้กับ AI: เหตุฉุกเฉินตอบ 1669 ทันที ไม่ให้คำแนะนำทางการแพทย์ ไม่ให้ส่วนลดนอกโปรโมชัน และคืนเงินอัตโนมัติได้ไม่เกินเพดานที่ตั้งไว้</p>
-      <p class="muted">ร่างสถาปัตยกรรม 5 ธ.ค. 2569 · ตัวเลขค่าใช้จ่ายเป็นประมาณการคร่าว ๆ ต้องเช็กกับ AWS Pricing Calculator</p>
+      <p class="muted">ร่างสถาปัตยกรรม 5 ธ.ค. 2569 · อัปเดต 6 ธ.ค. 2569 (Assure ระดับผู้ช่วย ติดตามตำแหน่ง นักวิเคราะห์ หน้าอังกฤษ) · ตัวเลขค่าใช้จ่ายเป็นประมาณการคร่าว ๆ ต้องเช็กกับ AWS Pricing Calculator</p>
     </div>
     <div class="figs">
       <div class="fg"><b>~$30–50</b><span>ต่อเดือน ที่ 100 นัด</span></div>
@@ -96,6 +96,8 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
       <h3>ผู้ใช้</h3><div class="sub">ใครเข้ามาทางไหน</div>
       <div class="svc"><b><span class="n">1</span>ครอบครัว</b><i>LINE OA หรือหน้าเว็บจอง</i></div>
       <div class="svc"><b>ผู้ช่วย</b><i>ส่งข้อความเสียงสรุปนัด รูปใบเสร็จ</i></div>
+      <div class="svc"><b>สมาชิก Assure</b><i>เช็กอินรายวันใน LINE กด “สบายดี ✅”</i></div>
+      <div class="svc"><b>ชาวต่างชาติ</b><i>หน้าภาษาอังกฤษ en.html</i></div>
       <div class="svc"><b>คุณเบิร์ด</b><i>หลังบ้านบนมือถือ อนุมัติงานที่ AI เตรียม</i></div>
     </div>
     <div class="zone">
@@ -109,7 +111,8 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
       <h3>ระบบงาน</h3><div class="sub">โค้ดเดิมย้ายมาเป็น Lambda</div>
       <div class="svc"><b><span class="n">3</span>Lambda</b><i>กติการาคา คิว เงินคืน (ไฟล์ pricing.js เดิม)</i></div>
       <div class="svc"><b>Step Functions</b><i>ขั้นตอนนัด: ใหม่ → ยืนยัน → ชำระ → เสร็จ</i></div>
-      <div class="svc"><b>EventBridge Scheduler</b><i>เตือนคืนก่อนนัด ทวงยอด ทักนัดครั้งหน้า</i></div>
+      <div class="svc"><b>EventBridge Scheduler</b><i>เตือนคืนก่อนนัด ทวงยอด ทักนัดครั้งหน้า · เช็กอิน Assure ทุก 15 นาที · ทบทวนระดับผู้ช่วย 01:40</i></div>
+      <div class="svc new"><b>Amazon Connect (เลือกได้)</b><i>โทรอัตโนมัติเมื่อสมาชิก Assure เงียบ</i></div>
     </div>
     <div class="zone ai">
       <h3>AI</h3><div class="sub">Amazon Bedrock</div>
@@ -117,12 +120,14 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
       <div class="svc"><b>โมเดลบน Bedrock</b><i>Claude สำหรับภาษาไทยที่ลูกค้าเห็น · ทดสอบ Amazon Ergo สำหรับงานภายใน</i></div>
       <div class="svc"><b>Guardrails</b><i>ปิดบังเลขบัตร เบอร์ ข้อมูลสุขภาพ ไม่ให้ AI ตอบเรื่องการรักษา</i></div>
       <div class="svc"><b>Transcribe (ไทย)</b><i>เสียงผู้ช่วย → ข้อความ → AI ร่างสรุปนัด</i></div>
+      <div class="svc"><b>ทีมหลังบ้าน 7 ตัว</b><i>รวม “ดาว” นักวิเคราะห์โอกาสตลาด อ่านแค่ตัวเลขรวม ทุกวันพุธ</i></div>
       <div class="svc new"><b>Bedrock Gateway</b><i>เลือกโมเดลอัตโนมัติ + เพดานค่า token (preview)</i></div>
     </div>
     <div class="zone">
       <h3>ข้อมูล</h3><div class="sub">อยู่ในไทย เข้ารหัสทั้งหมด</div>
       <div class="svc"><b><span class="n">5</span>DynamoDB</b><i>นัด ผู้ช่วย ลูกค้า ค่าใช้จ่าย</i></div>
       <div class="svc"><b>S3 (ส่วนตัว)</b><i>สลิป รูปใบเสร็จ ลบอัตโนมัติตามรอบ PDPA</i></div>
+      <div class="svc"><b>ตำแหน่งผู้ช่วย</b><i>เฉพาะระหว่างงาน ลบเองใน 30 วัน (TTL: อายุข้อมูล)</i></div>
       <div class="svc"><b>KMS + Secrets Manager</b><i>กุญแจเข้ารหัส token LINE</i></div>
     </div>
     <div class="ground"><b>ชั้นกำกับดูแล</b><span>IAM role แยกต่อเอเจนต์</span><span>CloudTrail บันทึกทุกการกระทำ</span><span>CloudWatch แจ้งเตือนเมื่อระบบล่ม</span><span>AWS Budgets เตือนเมื่อค่าใช้จ่ายเกิน $50</span><span>Greenlight / IAM for Agents เมื่อเปิดใช้ทั่วไป</span></div>
@@ -177,6 +182,23 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
 
 <hr>
 <section class="band"><div class="wrap">
+  <h2>บริการใหม่ที่ต่อยอดบนระบบเดิม</h2>
+  <p>ทุกอย่างใช้ Lambda และตาราง DynamoDB เดิมในกรุงเทพฯ ไม่มีเซิร์ฟเวอร์เพิ่ม สิ่งที่เสี่ยงยังต้องให้คุณเบิร์ดกดอนุมัติเหมือนเดิม</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>เรื่อง</th><th>ระบบทำเอง</th><th>คนอนุมัติ</th><th>บริการ</th></tr></thead>
+    <tbody>
+      <tr><td data-l="เรื่อง"><b>วางใจ แอสชัวร์ (Assure)</b></td><td data-l="ระบบทำเอง">ส่งเช็กอิน LINE → เตือน → โทรอัตโนมัติ 2 ครั้ง → แจ้งผู้ติดต่อฉุกเฉิน ตามเวลาของแพ็กเกจ (24/6/3 ชม.) ตอบ “สบายดี” เมื่อไรปิดเรื่องทันที</td><td data-l="คนอนุมัติ"><span class="hl">ส่งผู้ช่วยไปที่บ้าน</span></td><td data-l="บริการ">EventBridge Scheduler, Lambda, LINE, Amazon Connect (เลือกได้)</td></tr>
+      <tr><td data-l="เรื่อง"><b>ระดับผู้ช่วย</b></td><td data-l="ระบบทำเอง">01:40 ทุกคืนนับงาน คะแนน ใบรับรอง ทั่วไป → ชำนาญ → อาวุโส · ลูกค้าขอระดับได้ (+10% / +20%)</td><td data-l="คนอนุมัติ"><span class="hl">เลื่อนระดับ</span></td><td data-l="บริการ">EventBridge Scheduler, Lambda</td></tr>
+      <tr><td data-l="เรื่อง"><b>ติดตามตำแหน่งผู้ช่วย</b></td><td data-l="ระบบทำเอง">พอร์ทัลส่งพิกัดประมาณนาทีละครั้งระหว่างงาน ครอบครัวเห็นสถานะ + จุดล่าสุดจุดเดียวที่ /track/</td><td data-l="คนอนุมัติ">ไม่ต้อง</td><td data-l="บริการ">CloudFront (ส่งหัว X-Access-Token), Lambda, DynamoDB TTL 30 วัน</td></tr>
+      <tr><td data-l="เรื่อง"><b>นักวิเคราะห์โอกาสตลาด “ดาว”</b></td><td data-l="ระบบทำเอง">พุธ 09:00 อ่านตัวเลขรวม 8 สัปดาห์ (ไม่มีข้อมูลส่วนตัว) เสนอโอกาส ความเสี่ยง การทดลอง · โค้ดตรวจว่าทุกตัวเลขมีจริง</td><td data-l="คนอนุมัติ"><span class="hl">ส่งเป็นโจทย์ให้ฝ่ายการตลาด</span></td><td data-l="บริการ">AgentCore Runtime ตัวที่ 11, Bedrock</td></tr>
+      <tr><td data-l="เรื่อง"><b>หน้าเว็บภาษาอังกฤษ</b></td><td data-l="ระบบทำเอง">en.html สำหรับชาวต่างชาติที่ไม่คุ้นโรงพยาบาลไทย</td><td data-l="คนอนุมัติ">ไม่ต้อง</td><td data-l="บริการ">S3 + CloudFront</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted" style="margin-top:12px">Assure ไม่ใช่บริการฉุกเฉิน กรณีฉุกเฉินโทร 1669 · ค่าโทรของ Amazon Connect ไปเบอร์ไทยและการขอเบอร์ +66 ยังไม่ได้ยืนยัน</p>
+</div></section>
+
+<hr>
+<section class="band"><div class="wrap">
   <h2>ย้ายทีละระยะ ระบบจองไม่ต้องหยุด</h2>
   <div class="phases">
     <div class="ph"><small>ระยะ 1 · 1–2 สัปดาห์</small><h3>ตั้งบัญชีให้ปลอดภัย</h3><ul><li>เปิดภูมิภาคไทย (ต้อง opt-in)</li><li>MFA, IAM Identity Center, Budgets</li><li>CloudTrail, โดเมน, SSL</li></ul></div>
@@ -201,6 +223,7 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
         <tr><td>Bedrock: เอเจนต์ LINE + สรุป + สลิป</td><td class="num">10–25</td></tr>
         <tr><td>Transcribe (ประมาณ 300 นาที)</td><td class="num">7–8</td></tr>
         <tr><td>CloudWatch, Secrets Manager</td><td class="num">2–4</td></tr>
+        <tr><td>Amazon Connect (ถ้าเปิดโทรของ Assure)</td><td class="num">ตามนาที</td></tr>
       </tbody>
       <tfoot><tr><td>รวม (ไม่รวม AWS Quick)</td><td class="num">~30–50</td></tr></tfoot>
     </table></div>

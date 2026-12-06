@@ -7,10 +7,10 @@
 /* VOICE work, technical reference the owner reads before deploying
    IDEA an engineer's system drawing: region boxes, every AWS resource the CDK code creates, numbered request paths
    PICTURE one large SVG system map (scrolls sideways on phones), then flows and an inventory table
-   COLOUR white ground, black ink, concrete region fields, safety yellow for AI, blue-grey for us-east-1
+   COLOUR white ground, black ink, concrete region fields, Wangjai green (#2FA36B) for AI, blue-grey for us-east-1
    TYPE Hanken Grotesk + IBM Plex Sans Thai, IBM Plex Mono for resource names
    LAYOUT title + key counts, full-width diagram, then flows in two columns, then tables */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#18181a);--ink:light-dark(#111111,#ececea);--muted:light-dark(#5b5b57,#a6a6a0);--plane:light-dark(#eeeeec,#232325);--plane2:light-dark(#e3e8ee,#20262d);--edge:light-dark(#c9c9c4,#3b3b3e);--box:light-dark(#ffffff,#1d1d20);--mark:#ffe600;--accent:light-dark(#0b5cad,#7fb6ff);--quick:light-dark(#c0263f,#ff7d90)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#18181a);--ink:light-dark(#111111,#ececea);--muted:light-dark(#5b5b57,#a6a6a0);--plane:light-dark(#eaf5ee,#1f2a24);--plane2:light-dark(#e3e8ee,#20262d);--edge:light-dark(#c9dcd1,#3a4a41);--box:light-dark(#ffffff,#1d1d20);--mark:#2fa36b;--jade:light-dark(#17784f,#7fd3a8);--accent:light-dark(#0b5cad,#7fb6ff);--quick:light-dark(#c0263f,#ff7d90)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hanken Grotesk","IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
@@ -72,20 +72,20 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
 <section class="band"><div class="wrap">
   <h1>แผนผังระบบวางใจ</h1>
   <p>ทุกกล่องในแผนผังคือของที่โค้ด CDK (Cloud Development Kit: เขียนโครงสร้างคลาวด์เป็นโค้ด) ในโฟลเดอร์ <code>wangjai/infra</code> สร้างจริงเมื่อ deploy ระบบแบ่งเป็น 3 ชุด (stack: ชุดทรัพยากรที่สร้างและลบพร้อมกัน): <b>Wangjai</b> อยู่ในภูมิภาคไทย <b>WangjaiEdge</b> อยู่ที่ us-east-1 (สหรัฐฯ ฝั่งตะวันออก) เพราะ AWS บังคับให้ไฟร์วอลล์และใบรับรองของ CloudFront อยู่ที่นั่น และ <b>WangjaiAgents</b> อยู่ที่สิงคโปร์ ap-southeast-1 เป็นทีมเอเจนต์ AI 4 ตัวบน Amazon Bedrock AgentCore (บริการรันเอเจนต์ AI) ซึ่งอ่าน/เขียนข้อมูลผ่านเครื่องมือที่ชี้กลับมาตารางในไทยเท่านั้น ส่วน Amazon Quick เตรียมไว้แต่ยังไม่เปิดใช้</p>
-  <p class="muted">ร่างจากโค้ด ณ 5 ธ.ค. 2569 · ยังไม่ได้ deploy · เส้นประสีแดง = เตรียมไว้ ยังไม่เปิด · บนมือถือเลื่อนแผนผังไปทางซ้าย-ขวาได้</p>
+  <p class="muted">ร่างจากโค้ด ณ 6 ธ.ค. 2569 · ยังไม่ได้ deploy · เส้นประสีแดง = เตรียมไว้ ยังไม่เปิด · บนมือถือเลื่อนแผนผังไปทางซ้าย-ขวาได้</p>
   <div class="counts">
     <div><b>3</b><span>stack (ไทย + us-east-1 + สิงคโปร์)</span></div>
     <div><b>7</b><span>ฟังก์ชัน Lambda (ไทย 6 · สิงคโปร์ 1)</span></div>
-    <div><b>4</b><span>เอเจนต์ AI</span></div>
+    <div><b>11</b><span>เอเจนต์ AI บน AgentCore</span></div>
     <div><b>4</b><span>Gateway เครื่องมือ</span></div>
     <div><b>1</b><span>ตาราง DynamoDB</span></div>
     <div><b>4</b><span>ตู้เซฟรหัส</span></div>
-    <div><b>8</b><span>งานตั้งเวลา</span></div>
+    <div><b>16</b><span>งานตั้งเวลา</span></div>
     <div><b>5</b><span>กฎไฟร์วอลล์</span></div>
   </div>
 
   <div class="diagram scroll" role="img" aria-label="แผนผังระบบวางใจบน AWS">
-  <svg viewBox="0 0 1280 1700">
+  <svg viewBox="0 0 1280 2060">
     <defs>
       <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink)"/></marker>
       <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--accent)"/></marker>
@@ -125,15 +125,15 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
     <rect class="b" x="690" y="86" width="190" height="58" rx="3"/><text x="702" y="110" class="t">ApiFn</text><text x="702" y="128" class="s">จอง · ชำระเงิน · สมัครงาน · พอร์ทัล</text>
     <rect class="b" x="690" y="160" width="190" height="58" rx="3"/><text x="702" y="184" class="t">AdminFn</text><text x="702" y="202" class="s">หลังบ้านทั้งหมด · อนุมัติ</text>
     <rect class="b" x="690" y="270" width="190" height="58" rx="3"/><text x="702" y="294" class="t">LineWebhookFn</text><text x="702" y="312" class="s">ตรวจลายเซ็น LINE แล้วส่งต่อ</text>
-    <rect class="ai" x="690" y="360" width="190" height="96" rx="3"/><text x="702" y="384" class="t aitext">LineAgentFn</text><text x="702" y="402" class="s aitext" style="fill:#3b3800">บอท AI · 512 MB · 90 วินาที</text><text x="702" y="420" class="s aitext" style="fill:#3b3800">กติกาฉุกเฉิน/อนุมัติในโค้ด</text><text x="702" y="438" class="s aitext" style="fill:#3b3800">ส่งงานให้ทีมเอเจนต์ที่สิงคโปร์</text>
+    <rect class="ai" x="690" y="360" width="190" height="96" rx="3"/><text x="702" y="384" class="t aitext">LineAgentFn</text><text x="702" y="402" class="s aitext" style="fill:#0b2a1a">บอท AI · 512 MB · 90 วินาที</text><text x="702" y="420" class="s aitext" style="fill:#0b2a1a">กติกาฉุกเฉิน/อนุมัติในโค้ด</text><text x="702" y="438" class="s aitext" style="fill:#0b2a1a">ส่งงานให้ทีมเอเจนต์ที่สิงคโปร์</text>
     <rect class="b" x="690" y="560" width="190" height="72" rx="3"/><text x="702" y="584" class="t">PaymentWebhookFn</text><text x="702" y="602" class="s">เงินเข้า → ถาม Opn ซ้ำ</text><text x="702" y="618" class="s">→ ชำระแล้ว → จัดผู้ช่วย</text>
     <rect class="b" x="690" y="680" width="190" height="90" rx="3"/><text x="702" y="704" class="t">SchedulerFn</text><text x="702" y="722" class="s">เตือนนัด · หมดเวลาจ่าย</text><text x="702" y="738" class="s">สรุปเช้า · เตือนอนุมัติ</text><text x="702" y="756" class="s">ทีม AI หลังบ้าน · ส่งออก</text>
 
     <!-- column E -->
     <rect class="b" x="940" y="86" width="268" height="118" rx="3" style="stroke-width:2"/><text x="952" y="110" class="t">DynamoDB · ตารางเดียว</text><text x="952" y="128" class="s">นัด ลูกค้า ผู้ช่วย ค่าใช้จ่าย ตั้งค่า</text><text x="952" y="146" class="s">คำขออนุมัติ · ประวัติแชท (TTL 30 วัน)</text><text x="952" y="164" class="s">จ่ายตามใช้ · PITR กู้ย้อนหลัง 35 วัน</text><text x="952" y="182" class="s">เข้ารหัส · ห้ามลบเมื่อลบ stack</text>
     <rect class="b" x="940" y="224" width="268" height="104" rx="3"/><text x="952" y="248" class="t">Secrets Manager · 4 ตู้</text><text x="952" y="268" class="m">wangjai/admin   รหัสหลังบ้าน</text><text x="952" y="284" class="m">wangjai/line    รหัส LINE</text><text x="952" y="300" class="m">wangjai/opn     รหัส Opn</text><text x="952" y="316" class="m">origin-verify   กุญแจ CloudFront</text>
-    <rect class="ai" x="940" y="360" width="268" height="136" rx="3"/><text x="952" y="384" class="t aitext">Amazon Bedrock</text><text x="952" y="404" class="s aitext" style="fill:#3b3800">Converse API + tool use</text><text x="952" y="422" class="s aitext" style="fill:#3b3800">โมเดลตาม BEDROCK_MODEL_ID</text><text x="952" y="440" class="s aitext" style="fill:#3b3800">Guardrail: ปิดบังเบอร์/อีเมล/</text><text x="952" y="458" class="s aitext" style="fill:#3b3800">เลขบัตร · ห้ามแนะนำการรักษา</text><text x="952" y="482" class="s aitext" style="fill:#3b3800">ใช้ตรงเป็นทางสำรอง ถ้าไม่มีค่าใน SSM</text>
-    <rect class="b" x="940" y="660" width="268" height="140" rx="3"/><text x="952" y="684" class="t">EventBridge Scheduler · 13 งาน</text><text x="952" y="704" class="m">07:00 สรุปงานเจ้าของ</text><text x="952" y="720" class="m">10:00 ทักนัดครั้งหน้า</text><text x="952" y="736" class="m">19:00 เตือนคืนก่อนนัด</text><text x="952" y="752" class="m">02:30 ผู้ตรวจย้อนหลัง</text><text x="952" y="768" class="m">03:00 ส่งออกข้อมูลวิเคราะห์</text><text x="952" y="784" class="m">15/30/60 นาที ประสานงาน·ผู้จัดการ…</text>
+    <rect class="ai" x="940" y="360" width="268" height="136" rx="3"/><text x="952" y="384" class="t aitext">Amazon Bedrock</text><text x="952" y="404" class="s aitext" style="fill:#0b2a1a">Converse API + tool use</text><text x="952" y="422" class="s aitext" style="fill:#0b2a1a">โมเดลตาม BEDROCK_MODEL_ID</text><text x="952" y="440" class="s aitext" style="fill:#0b2a1a">Guardrail: ปิดบังเบอร์/อีเมล/</text><text x="952" y="458" class="s aitext" style="fill:#0b2a1a">เลขบัตร · ห้ามแนะนำการรักษา</text><text x="952" y="482" class="s aitext" style="fill:#0b2a1a">ใช้ตรงเป็นทางสำรอง ถ้าไม่มีค่าใน SSM</text>
+    <rect class="b" x="940" y="660" width="268" height="140" rx="3"/><text x="952" y="684" class="t">EventBridge Scheduler · 16 งาน</text><text x="952" y="704" class="m">07:00 สรุปงาน · 19:00 เตือนนัด</text><text x="952" y="720" class="m">15 นาที Assure · ประสานงาน</text><text x="952" y="736" class="m">01:40 ทบทวนระดับผู้ช่วย</text><text x="952" y="752" class="m">02:30 ผู้ตรวจย้อนหลัง</text><text x="952" y="768" class="m">พุธ 09:00 นักวิเคราะห์ (ดาว)</text><text x="952" y="784" class="m">10:00 ทักนัด · 30/60 นาที อื่น ๆ</text>
     <rect class="b" x="940" y="812" width="268" height="72" rx="3"/><text x="952" y="836" class="t">CloudWatch</text><text x="952" y="854" class="s">บันทึก 30 วัน · เตือนเมื่อ Lambda</text><text x="952" y="870" class="s">ผิดพลาดหรือ API ตอบ 5xx</text>
     <rect class="b" x="940" y="900" width="268" height="58" rx="3"/><text x="952" y="924" class="t">SNS</text><text x="952" y="942" class="s">ส่งอีเมลเตือนถึงคุณ</text>
 
@@ -213,10 +213,10 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
     <rect class="prep" x="40" y="1478" width="380" height="60" rx="3"/><text x="52" y="1502" class="t">Quick Index</text><text x="52" y="1519" class="s">คลังค้นเอกสารของร้านให้แชตเอเจนต์</text>
     <text x="476" y="1122" class="rl">สิงคโปร์ ap-southeast-1</text><text x="476" y="1140" class="m">stack WangjaiAgents</text>
     <text x="1208" y="1122" text-anchor="end" class="rl">Amazon Bedrock AgentCore (ที่รันเอเจนต์)</text><text x="1208" y="1140" text-anchor="end" class="m">Strands Agents SDK · Node.js 22</text>
-    <rect class="ai" x="478" y="1172" width="170" height="74" rx="3"/><text x="490" y="1196" class="t aitext">ผู้ช่วยเจ้าของ</text><text x="490" y="1213" class="s aitext" style="fill:#3b3800">owner brief</text><text x="490" y="1230" class="s aitext" style="fill:#3b3800">ความเห็นบนการ์ดอนุมัติ</text>
-    <rect class="ai" x="666" y="1172" width="170" height="74" rx="3"/><text x="678" y="1196" class="t aitext">ผู้ตรวจย้อนหลัง</text><text x="678" y="1213" class="s aitext" style="fill:#3b3800">auditor · ไม่ใช้เครื่องมือ</text><text x="678" y="1230" class="s aitext" style="fill:#3b3800">อ่านแชตเมื่อวาน (ปิดบังแล้ว)</text>
-    <rect class="ai" x="854" y="1172" width="170" height="74" rx="3"/><text x="866" y="1196" class="t aitext">ผู้ตอบแชต</text><text x="866" y="1213" class="s aitext" style="fill:#3b3800">concierge</text><text x="866" y="1230" class="s aitext" style="fill:#3b3800">คุยกับลูกค้าใน LINE</text>
-    <rect class="ai" x="1042" y="1172" width="170" height="74" rx="3"/><text x="1054" y="1196" class="t aitext">ผู้ตรวจ</text><text x="1054" y="1213" class="s aitext" style="fill:#3b3800">reviewer · โมเดลคนละตัว</text><text x="1054" y="1230" class="s aitext" style="fill:#3b3800">ด่านก่อนเขียนและก่อนตอบ</text>
+    <rect class="ai" x="478" y="1172" width="170" height="74" rx="3"/><text x="490" y="1196" class="t aitext">ผู้ช่วยเจ้าของ</text><text x="490" y="1213" class="s aitext" style="fill:#0b2a1a">owner brief</text><text x="490" y="1230" class="s aitext" style="fill:#0b2a1a">ความเห็นบนการ์ดอนุมัติ</text>
+    <rect class="ai" x="666" y="1172" width="170" height="74" rx="3"/><text x="678" y="1196" class="t aitext">ผู้ตรวจย้อนหลัง</text><text x="678" y="1213" class="s aitext" style="fill:#0b2a1a">auditor · ไม่ใช้เครื่องมือ</text><text x="678" y="1230" class="s aitext" style="fill:#0b2a1a">อ่านแชตเมื่อวาน (ปิดบังแล้ว)</text>
+    <rect class="ai" x="854" y="1172" width="170" height="74" rx="3"/><text x="866" y="1196" class="t aitext">ผู้ตอบแชต</text><text x="866" y="1213" class="s aitext" style="fill:#0b2a1a">concierge</text><text x="866" y="1230" class="s aitext" style="fill:#0b2a1a">คุยกับลูกค้าใน LINE</text>
+    <rect class="ai" x="1042" y="1172" width="170" height="74" rx="3"/><text x="1054" y="1196" class="t aitext">ผู้ตรวจ</text><text x="1054" y="1213" class="s aitext" style="fill:#0b2a1a">reviewer · โมเดลคนละตัว</text><text x="1054" y="1230" class="s aitext" style="fill:#0b2a1a">ด่านก่อนเขียนและก่อนตอบ</text>
     <rect class="b" x="478" y="1288" width="170" height="70" rx="3"/><text x="490" y="1312" class="t">brief-tools</text><text x="490" y="1329" class="s">Gateway (MCP) · IAM</text><text x="490" y="1346" class="s">อ่านอย่างเดียว</text>
     <rect class="b" x="666" y="1288" width="170" height="70" rx="3"/><text x="678" y="1312" class="t">AgentCore Policy</text><text x="678" y="1329" class="s">ตรวจทุกการเรียกเครื่องมือ</text><text x="678" y="1346" class="s">LOG_ONLY: บันทึกอย่างเดียว</text>
     <rect class="b" x="854" y="1288" width="170" height="70" rx="3"/><text x="866" y="1312" class="t">concierge-tools</text><text x="866" y="1329" class="s">Gateway (MCP) · IAM</text><text x="866" y="1346" class="s">จอง · เลื่อน · จ่าย</text>
@@ -224,20 +224,56 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
     <rect class="b" x="478" y="1388" width="170" height="70" rx="3"/><text x="490" y="1412" class="t">owner-tools</text><text x="490" y="1429" class="s">Gateway (MCP)</text><text x="490" y="1446" class="s">อ่านอย่างเดียว · OAuth</text>
     <rect class="b" x="666" y="1388" width="170" height="70" rx="3"/><text x="678" y="1412" class="t">Tools Lambda</text><text x="678" y="1429" class="s">ปลายทางของทุก Gateway</text><text x="678" y="1446" class="s">อ่าน/เขียนตารางที่ไทย</text>
     <rect class="b" x="854" y="1388" width="170" height="70" rx="3"/><text x="866" y="1412" class="t">AgentCore Memory</text><text x="866" y="1429" class="s">จำความชอบลูกค้า</text><text x="866" y="1446" class="s">เฉพาะเมื่อยินยอมแล้ว</text>
-    <rect class="ai" x="1042" y="1388" width="170" height="70" rx="3"/><text x="1054" y="1412" class="t aitext">Amazon Bedrock</text><text x="1054" y="1429" class="s aitext" style="fill:#3b3800">โมเดลของทีมเอเจนต์</text><text x="1054" y="1446" class="s aitext" style="fill:#3b3800">+ Guardrail สำเนา</text>
+    <rect class="ai" x="1042" y="1388" width="170" height="70" rx="3"/><text x="1054" y="1412" class="t aitext">Amazon Bedrock</text><text x="1054" y="1429" class="s aitext" style="fill:#0b2a1a">โมเดลของทีมเอเจนต์</text><text x="1054" y="1446" class="s aitext" style="fill:#0b2a1a">+ Guardrail สำเนา</text>
     <rect class="b" x="478" y="1478" width="170" height="72" rx="3"/><text x="490" y="1502" class="t">Amazon Cognito</text><text x="490" y="1519" class="s">ออกบัตรผ่าน OAuth</text><text x="490" y="1536" class="s">ให้ Amazon Quick</text>
     <rect class="b" x="666" y="1478" width="170" height="72" rx="3"/><text x="678" y="1502" class="t">SSM Parameter</text><text x="678" y="1519" class="s">ที่อยู่เอเจนต์ให้ Lambda ไทย</text><text x="678" y="1536" class="m" style="font-size:9.5px">/wangjai/agentcore/config</text>
     <rect class="b" x="854" y="1478" width="170" height="72" rx="3"/><text x="866" y="1502" class="t">Observability</text><text x="866" y="1519" class="s">CloudWatch GenAI</text><text x="866" y="1536" class="s">X-Ray Transaction Search</text>
     <rect class="note" x="1042" y="1478" width="170" height="82" rx="3"/><text x="1054" y="1502" class="t">ด่านของผู้ตรวจ</text><text x="1054" y="1519" class="s">ก่อนเขียน: ผ่าน/ยืนยัน/พัก</text><text x="1054" y="1536" class="s">ก่อนตอบ: ผ่าน/แก้/ไม่ส่ง</text><text x="1054" y="1553" class="s">ผู้ตรวจพัง → พัก/ไม่ส่ง</text>
-    <text x="478" y="1584" class="t">ทีมหลังบ้าน (เรียกจาก SchedulerFn และ ApiFn · Runtime ละตัว ไม่มี Gateway ไม่มีเครื่องมือ)</text>
-    <rect class="ai" x="478" y="1596" width="114" height="74" rx="3"/><text x="486" y="1618" class="t aitext" style="font-size:12px">ผู้ฝึกสอน</text><text x="486" y="1636" class="s aitext" style="fill:#3b3800;font-size:10px">trainer</text><text x="486" y="1652" class="s aitext" style="fill:#3b3800;font-size:10px">ฝึกคุย · ตอบจากคู่มือ</text>
-    <rect class="ai" x="602" y="1596" width="114" height="74" rx="3"/><text x="610" y="1618" class="t aitext" style="font-size:12px">ผู้ประสานงาน</text><text x="610" y="1636" class="s aitext" style="fill:#3b3800;font-size:10px">coordinator</text><text x="610" y="1652" class="s aitext" style="fill:#3b3800;font-size:10px">รายงานถึงครอบครัว</text>
-    <rect class="ai" x="726" y="1596" width="114" height="74" rx="3"/><text x="734" y="1618" class="t aitext" style="font-size:12px">ผู้คัดกรอง</text><text x="734" y="1636" class="s aitext" style="fill:#3b3800;font-size:10px">recruiter</text><text x="734" y="1652" class="s aitext" style="fill:#3b3800;font-size:10px">ไม่เห็นชื่อ/เบอร์</text>
-    <rect class="ai" x="850" y="1596" width="114" height="74" rx="3"/><text x="858" y="1618" class="t aitext" style="font-size:12px">ผู้ช่วยบัญชี</text><text x="858" y="1636" class="s aitext" style="fill:#3b3800;font-size:10px">bookkeeper</text><text x="858" y="1652" class="s aitext" style="fill:#3b3800;font-size:10px">สลิป (ไทย) · ค่าผู้ช่วย</text>
-    <rect class="ai" x="974" y="1596" width="114" height="74" rx="3"/><text x="982" y="1618" class="t aitext" style="font-size:12px">ผู้ช่วยการตลาด</text><text x="982" y="1636" class="s aitext" style="fill:#3b3800;font-size:10px">marketer</text><text x="982" y="1652" class="s aitext" style="fill:#3b3800;font-size:10px">ร่างโพสต์ ไม่โพสต์เอง</text>
-    <rect class="ai" x="1098" y="1596" width="114" height="74" rx="3"/><text x="1106" y="1618" class="t aitext" style="font-size:12px">ผู้จัดการ</text><text x="1106" y="1636" class="s aitext" style="fill:#3b3800;font-size:10px">manager</text><text x="1106" y="1652" class="s aitext" style="fill:#3b3800;font-size:10px">เฝ้าดู · พักตัวที่ล่ม</text>
+    <text x="478" y="1584" class="t">ทีมหลังบ้าน 7 ตัว (เรียกจาก SchedulerFn และ ApiFn · Runtime ละตัว ไม่มี Gateway ไม่มีเครื่องมือ)</text>
+    <rect class="ai" x="478" y="1596" width="98" height="74" rx="3"/><text x="485" y="1618" class="t aitext" style="font-size:11px">ผู้ฝึกสอน</text><text x="485" y="1636" class="s aitext" style="fill:#0b2a1a;font-size:9px">trainer</text><text x="485" y="1652" class="s aitext" style="fill:#0b2a1a;font-size:9px">ฝึกคุย · ตอบจากคู่มือ</text>
+    <rect class="ai" x="584" y="1596" width="98" height="74" rx="3"/><text x="591" y="1618" class="t aitext" style="font-size:11px">ผู้ประสานงาน</text><text x="591" y="1636" class="s aitext" style="fill:#0b2a1a;font-size:9px">coordinator</text><text x="591" y="1652" class="s aitext" style="fill:#0b2a1a;font-size:9px">รายงานถึงครอบครัว</text>
+    <rect class="ai" x="690" y="1596" width="98" height="74" rx="3"/><text x="697" y="1618" class="t aitext" style="font-size:11px">ผู้คัดกรอง</text><text x="697" y="1636" class="s aitext" style="fill:#0b2a1a;font-size:9px">recruiter</text><text x="697" y="1652" class="s aitext" style="fill:#0b2a1a;font-size:9px">ไม่เห็นชื่อ/เบอร์</text>
+    <rect class="ai" x="796" y="1596" width="98" height="74" rx="3"/><text x="803" y="1618" class="t aitext" style="font-size:11px">ผู้ช่วยบัญชี</text><text x="803" y="1636" class="s aitext" style="fill:#0b2a1a;font-size:9px">bookkeeper</text><text x="803" y="1652" class="s aitext" style="fill:#0b2a1a;font-size:9px">สลิป (ไทย) · ค่าผู้ช่วย</text>
+    <rect class="ai" x="902" y="1596" width="98" height="74" rx="3"/><text x="909" y="1618" class="t aitext" style="font-size:11px">ผู้ช่วยการตลาด</text><text x="909" y="1636" class="s aitext" style="fill:#0b2a1a;font-size:9px">marketer</text><text x="909" y="1652" class="s aitext" style="fill:#0b2a1a;font-size:9px">ร่างโพสต์ ไม่โพสต์เอง</text>
+    <rect class="ai" x="1008" y="1596" width="98" height="74" rx="3"/><text x="1015" y="1618" class="t aitext" style="font-size:11px">ผู้จัดการ</text><text x="1015" y="1636" class="s aitext" style="fill:#0b2a1a;font-size:9px">manager</text><text x="1015" y="1652" class="s aitext" style="fill:#0b2a1a;font-size:9px">เฝ้าดู · พักตัวที่ล่ม</text>
+    <rect class="ai" x="1114" y="1596" width="98" height="74" rx="3"/><text x="1121" y="1618" class="t aitext" style="font-size:11px">นักวิเคราะห์</text><text x="1121" y="1636" class="s aitext" style="fill:#0b2a1a;font-size:9px">analyst · ดาว</text><text x="1121" y="1652" class="s aitext" style="fill:#0b2a1a;font-size:9px">พุธ 09:00 · ตัวเลขรวม</text>
     <g><circle class="num" cx="474" cy="1160" r="9"/><text class="numt" x="470.5" y="1164">6</text></g>
     <g><circle class="num" cx="676" cy="800" r="9"/><text class="numt" x="672.5" y="804">7</text></g>
+
+    <!-- new features (Bangkok region, same Lambdas and table) -->
+    <rect class="region" x="20" y="1712" width="1204" height="336" rx="6"/>
+    <text x="36" y="1736" class="rl">ภูมิภาคไทย · ฟีเจอร์ใหม่ (ใช้ Lambda และตาราง DynamoDB เดิม ไม่มีเซิร์ฟเวอร์เพิ่ม)</text>
+    <text x="36" y="1756" class="s">⑨ วางใจ แอสชัวร์ (Assure: เช็กอินรายวันแบบสมาชิก) · ผู้ดูแล “ฟ้าใส” เป็นโค้ด ไม่ใช้โมเดล AI ตัดสิน · คนเกี่ยวแค่ตอนอนุมัติส่งผู้ช่วย</text>
+    <rect class="b" x="36" y="1770" width="152" height="70" rx="3"/><text x="46" y="1794" class="t">SchedulerFn · assure</text><text x="46" y="1811" class="s">ทุก 15 นาที</text><text x="46" y="1828" class="s">เช็กอินใหม่ 07:00–21:00</text>
+    <path class="ln" d="M188 1805 H206"/>
+    <rect class="b" x="206" y="1770" width="152" height="70" rx="3"/><text x="216" y="1794" class="t">LINE เช็กอิน</text><text x="216" y="1811" class="s">การ์ดปุ่ม “สบายดี ✅”</text><text x="216" y="1828" class="s">ตามเวลาที่สมาชิกเลือก</text>
+    <path class="ln" d="M358 1805 H376"/>
+    <rect class="b" x="376" y="1770" width="152" height="70" rx="3"/><text x="386" y="1794" class="t">เตือนซ้ำ</text><text x="386" y="1811" class="s">+60 นาทียังเงียบ</text><text x="386" y="1828" class="s">ส่ง LINE อีกครั้ง</text>
+    <path class="ln" d="M528 1805 H546"/>
+    <rect class="b" x="546" y="1770" width="152" height="70" rx="3"/><text x="556" y="1794" class="t">โทรอัตโนมัติ ×2</text><text x="556" y="1811" class="s">เมื่อเงียบครบ 24/6/3 ชม.</text><text x="556" y="1828" class="s">ตามแพ็กเกจ · ห่าง 30 นาที</text>
+    <path class="ln" d="M698 1805 H716"/>
+    <rect class="b" x="716" y="1770" width="152" height="70" rx="3"/><text x="726" y="1794" class="t">ผู้ติดต่อฉุกเฉิน</text><text x="726" y="1811" class="s">+60 นาที: LINE + โทร</text><text x="726" y="1828" class="s">กด “ปลอดภัยดี” = ปิดเรื่อง</text>
+    <path class="ln" d="M868 1805 H886"/>
+    <rect class="ai" x="886" y="1770" width="152" height="70" rx="3"/><text x="896" y="1794" class="t aitext">การ์ดอนุมัติ 🚨</text><text x="896" y="1811" class="s aitext" style="fill:#0b2a1a">+120 นาที ถึงเจ้าของ</text><text x="896" y="1828" class="s aitext" style="fill:#0b2a1a">ที่อยู่ + ผู้ถือกุญแจ</text>
+    <path class="ln" d="M1038 1805 H1056"/>
+    <rect class="b" x="1056" y="1770" width="152" height="70" rx="3"/><text x="1066" y="1794" class="t">ส่งผู้ช่วยไปบ้าน</text><text x="1066" y="1811" class="s">บันทึก dispatch</text><text x="1066" y="1828" class="s">฿1,200 หรือรวมในแพ็กเกจ</text>
+    <rect class="prep" x="546" y="1858" width="152" height="62" rx="3"/><text x="556" y="1880" class="t">Amazon Connect</text><text x="556" y="1897" class="s">ระบบโทรออก (เลือกได้)</text><text x="556" y="1913" class="s">สิทธิ์เฉพาะเมื่อตั้ง ARN</text>
+    <path class="lnq" d="M622 1840 V1858"/>
+    <text x="716" y="1880" class="s">ตัวโทร (caller) สลับได้: none = บันทึกอย่างเดียว (ค่าเริ่มต้น) · connect = StartOutboundVoiceContact</text>
+    <text x="716" y="1898" class="s">ใครตอบ “สบายดี” หรือผู้ติดต่อยืนยันตอนไหนก็ได้ → ปิดเรื่องและยกเลิกการ์ดที่ค้าง · ไม่ใช่บริการฉุกเฉิน (1669)</text>
+    <text x="716" y="1916" class="s">หน้าเว็บ assure.html + /api/assure/plans · /api/assure/interest (จำกัดความถี่) · หลังบ้าน #/assure</text>
+    <text x="36" y="1950" class="t">⑩ ติดตามตำแหน่งผู้ช่วยระหว่างงาน และระดับผู้ช่วย</text>
+    <rect class="b" x="36" y="1962" width="152" height="70" rx="3"/><text x="46" y="1986" class="t">พอร์ทัล /staff/</text><text x="46" y="2003" class="s">ปุ่มขั้นงาน + ตำแหน่ง</text><text x="46" y="2020" class="s">~ทุก 60 วิ ขณะเปิดหน้า</text>
+    <path class="ln" d="M188 1997 H206"/>
+    <rect class="b" x="206" y="1962" width="152" height="70" rx="3"/><text x="216" y="1986" class="t">ApiFn</text><text x="216" y="2003" class="s">…/jobs/:id/phase · location</text><text x="216" y="2020" class="s">หัว X-Access-Token</text>
+    <path class="ln" d="M358 1997 H376"/>
+    <rect class="b" x="376" y="1962" width="152" height="70" rx="3"/><text x="386" y="1986" class="t">DynamoDB</text><text x="386" y="2003" class="s">จุดตำแหน่ง loc-&lt;นัด&gt;</text><text x="386" y="2020" class="s">TTL ลบเองใน 30 วัน</text>
+    <path class="ln" d="M528 1997 H546"/>
+    <rect class="b" x="546" y="1962" width="152" height="70" rx="3"/><text x="556" y="1986" class="t">หน้า /track/ ครอบครัว</text><text x="556" y="2003" class="s">สถานะ + จุดล่าสุดจุดเดียว</text><text x="556" y="2020" class="s">ลิงก์หมดอายุ 12 ชม.</text>
+    <rect class="b" x="716" y="1962" width="236" height="70" rx="3"/><text x="726" y="1986" class="t">TierReview · 01:40 ทุกคืน</text><text x="726" y="2003" class="s">ถึงเกณฑ์ → การ์ดอนุมัติ (ไม่เลื่อนเอง)</text><text x="726" y="2020" class="s">ทั่วไป · ชำนาญ · อาวุโส</text>
+    <rect class="b" x="970" y="1962" width="238" height="70" rx="3"/><text x="980" y="1986" class="t">ราคาจองตามระดับ</text><text x="980" y="2003" class="s">ขอผู้ช่วยชำนาญ +10% · อาวุโส +20%</text><text x="980" y="2020" class="s">จัดงานเฉพาะผู้ช่วยระดับที่ถึง</text>
+    <path class="ln" d="M952 1997 H970"/>
+    
 
     <!-- numbered markers -->
     <g><circle class="num" cx="222" cy="64" r="9"/><text class="numt" x="218.5" y="68">1</text></g>
@@ -247,12 +283,12 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
     <g><circle class="num" cx="222" cy="866" r="9"/><text class="numt" x="218.5" y="870">5</text></g>
   </svg>
   </div>
-  <div class="legend"><span><i></i>คำขอจากเว็บและข้อมูล</span><span><i class="b2"></i>ข้อความ LINE และการเงิน</span><span><i class="d"></i>deploy, บันทึก, สิทธิ์จำกัด</span><span><i class="y"></i>ส่วนที่ใช้ AI</span><span><i class="q"></i>Amazon Quick เตรียมไว้ ยังไม่เปิด</span><span>MCP = Model Context Protocol (มาตรฐานให้ AI เรียกเครื่องมือ)</span><span>วงกลมเลข = เส้นทางในหัวข้อถัดไป</span></div>
+  <div class="legend"><span><i></i>คำขอจากเว็บและข้อมูล</span><span><i class="b2"></i>ข้อความ LINE และการเงิน</span><span><i class="d"></i>deploy, บันทึก, สิทธิ์จำกัด</span><span><i class="y"></i>ส่วนที่ใช้ AI หรือรอคนอนุมัติ</span><span><i class="q"></i>Amazon Quick เตรียมไว้ ยังไม่เปิด</span><span>MCP = Model Context Protocol (มาตรฐานให้ AI เรียกเครื่องมือ)</span><span>วงกลมเลข = เส้นทางในหัวข้อถัดไป</span></div>
 </div></section>
 
 <hr>
 <section class="band"><div class="wrap">
-  <h2>7 เส้นทางที่ระบบทำงาน</h2>
+  <h2>10 เส้นทางที่ระบบทำงาน</h2>
   <div class="flows">
     <div class="flow"><h3>① ครอบครัวจองผ่านเว็บ</h3><div class="who">เว็บ → WAF → CloudFront → API Gateway → ApiFn → DynamoDB</div><ol>
       <li>เปิดเว็บ CloudFront ส่งไฟล์จาก S3 ผ่าน OAC (Origin Access Control: กุญแจที่ให้เฉพาะ CloudFront อ่าน S3 ได้)</li>
@@ -280,6 +316,7 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
       <li>07:00 ส่งสรุปงานวันนี้ให้คุณ · 10:00 ทักลูกค้าที่มีนัดครั้งหน้าใน 14 วัน · 19:00 เตือนคืนก่อนนัด</li>
       <li>ทุก 15 นาที ยกเลิกนัดที่เลยเวลาจ่าย 24 ชั่วโมง</li>
       <li>ทุก 30 นาที ส่งยอดส่วนเพิ่มหลังจบนัด และเตือนคำขออนุมัติที่ค้าง (เตือนจริงทุก 2 ชั่วโมง เฉพาะ 07:00–21:00)</li>
+      <li>ทุก 15 นาที รอบเช็กอิน Assure ดูหัวข้อ ⑨ · 01:40 ทบทวนระดับผู้ช่วย ดูหัวข้อ ⑩ · พุธ 09:00 นักวิเคราะห์โอกาสตลาด (ดาว) ถ้าเปิดไว้</li>
       <li>02:30 ผู้ตรวจย้อนหลังอ่านแชตเมื่อวานที่ปิดบังข้อมูลแล้ว ผลขึ้นในสรุป 07:00 · 03:00 ส่งออกข้อมูลวิเคราะห์ ดูหัวข้อ ⑦</li>
       <li>ทุกครั้งที่มีการ์ดอนุมัติ SchedulerFn ถูกเรียกแบบไม่รอ ให้ผู้ช่วยเจ้าของเขียน “📋 ความเห็นผู้ช่วยเจ้าของ (AI)” ตามไปให้คุณใน LINE</li>
     </ol></div>
@@ -296,7 +333,7 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
       <li>ทีมเอเจนต์ส่งร่องรอยการทำงานเข้า CloudWatch GenAI observability (หน้าเฝ้าดู AI) และ X-Ray Transaction Search (ค้นการเรียกต่อกันทีละขั้น)</li>
     </ol></div>
     <div class="flow"><h3>⑥ ทีมเอเจนต์ที่สิงคโปร์</h3><div class="who">AgentCore Runtime → Gateway ของตัวเอง → Tools Lambda → DynamoDB ไทย</div><ol>
-      <li>เอเจนต์ 10 ตัวเขียนด้วย Strands Agents SDK บน Node.js 22: ผู้ตอบแชต ผู้ตรวจ ผู้ช่วยเจ้าของ ผู้ตรวจย้อนหลัง และทีมหลังบ้าน 6 ตัว (ผู้ฝึกสอน ผู้ประสานงาน ผู้คัดกรองผู้สมัคร ผู้ช่วยบัญชี ผู้ช่วยการตลาด ผู้จัดการ) ทีมหลังบ้านไม่มีเครื่องมือ รับข้อมูลที่โค้ดเตรียมให้ แล้วตอบเป็น JSON ให้โค้ดตรวจต่อ</li>
+      <li>เอเจนต์ 11 ตัวเขียนด้วย Strands Agents SDK บน Node.js 22: ผู้ตอบแชต ผู้ตรวจ ผู้ช่วยเจ้าของ ผู้ตรวจย้อนหลัง และทีมหลังบ้าน 6 ตัว (ผู้ฝึกสอน ผู้ประสานงาน ผู้คัดกรองผู้สมัคร ผู้ช่วยบัญชี ผู้ช่วยการตลาด ผู้จัดการ นักวิเคราะห์โอกาสตลาด) ทีมหลังบ้านไม่มีเครื่องมือ รับข้อมูลที่โค้ดเตรียมให้ แล้วตอบเป็น JSON ให้โค้ดตรวจต่อ</li>
       <li>แต่ละตัวเรียกได้แค่ Gateway ของตัวเอง Gateway พูด MCP (Model Context Protocol: มาตรฐานให้ AI เรียกเครื่องมือ) ล็อกอินด้วย IAM และส่งต่อ Tools Lambda ซึ่งอ่าน/เขียนตารางในไทย ข้อมูลลูกค้าไม่ได้เก็บที่สิงคโปร์</li>
       <li>AgentCore Policy บันทึกทุกการเรียกเครื่องมือ (LOG_ONLY: ยังไม่บล็อก) · AgentCore Memory จำความชอบลูกค้าเฉพาะเมื่อยินยอมแล้ว</li>
       <li>ด่านผู้ตรวจ: ก่อนเครื่องมือที่เขียนข้อมูล (สร้าง/เลื่อน/ยกเลิกนัด สร้างรายการจ่ายเงิน ผูกนัด) ตัดสิน ผ่าน / ให้ลูกค้ายืนยัน / พักไว้ · ก่อนส่งทุกคำตอบ ตัดสิน ผ่าน / แก้ / ไม่ส่ง</li>
@@ -309,6 +346,20 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
       <li>สลิปใน LINE ผู้ช่วยบัญชีอ่าน (ประมวลผลที่กรุงเทพฯ ไม่เก็บรูป) เจ้าของกดยืนยันรับเงินเอง · จันทร์ 08:00 สรุปค่าผู้ช่วย · พฤหัส 10:00 ร่างโพสต์</li>
       <li>ผู้จัดการนับผลทุกเอเจนต์ด้วยโค้ดทุกชั่วโมง ถ้าล่มเกินเกณฑ์จะปิดสวิตช์ตัวนั้น (ไม่เคยปิดผู้ตรวจ) และแจ้งเจ้าของ 07:10 สรุปเมื่อวาน</li>
       <li>ไม่รับงานที่ต้องยกหรืออุ้มผู้สูงอายุทั้งตัว: บังคับในฟอร์มจอง บอท LINE และบทเรียน</li>
+    </ol></div>
+    <div class="flow"><h3>⑨ วางใจ แอสชัวร์ (Assure)</h3><div class="who">EventBridge Scheduler → SchedulerFn (assure) → LINE / ตัวโทร → เจ้าของอนุมัติ</div><ol>
+      <li>ทุก 15 นาที โค้ดดูสมาชิกที่ถึงเวลาเช็กอิน แล้วส่งการ์ด LINE ปุ่ม “สบายดี ✅” (ส่งรอบใหม่เฉพาะ 07:00–21:00)</li>
+      <li>60 นาทียังเงียบ → เตือนซ้ำ · เงียบครบตามแพ็กเกจ (Essential 24 ชม. · Premium 6 ชม. · Signature 3 ชม.) → โทรอัตโนมัติ 2 ครั้งห่าง 30 นาที</li>
+      <li>ตัวโทร (caller) สลับได้: <code>none</code> บันทึกอย่างเดียว (ค่าเริ่มต้น) หรือ <code>connect</code> ผ่าน Amazon Connect (บริการคอลเซ็นเตอร์ของ AWS) Lambda ได้สิทธิ์ <code>connect:StartOutboundVoiceContact</code> เฉพาะเมื่อใส่ <code>connectInstanceArn</code> (ARN: Amazon Resource Name รหัสอ้างอิงทรัพยากร)</li>
+      <li>+60 นาทีหลังโทรครั้งแรก แจ้งผู้ติดต่อฉุกเฉินทาง LINE และโทร · +120 นาที การ์ด “🚨 ขอส่งผู้ช่วยไปที่บ้าน” ถึงเจ้าของ (ที่อยู่ + ผู้ถือกุญแจ ไม่มีข้อมูลสุขภาพ)</li>
+      <li>ตอบ “สบายดี” หรือผู้ติดต่อกด “ปลอดภัยดี” ตอนไหนก็ได้ = ปิดเรื่อง · บัตรข้อมูลสุขภาพเห็นเฉพาะเจ้าของในหลังบ้าน ไม่ส่งให้ AI · ไม่ใช่บริการฉุกเฉิน ฉุกเฉินโทร 1669</li>
+    </ol></div>
+    <div class="flow"><h3>⑩ ติดตามผู้ช่วยและระดับผู้ช่วย</h3><div class="who">พอร์ทัล /staff/ → ApiFn → DynamoDB → หน้า /track/ ของครอบครัว</div><ol>
+      <li>ผู้ช่วยกดขั้นงาน: เดินทางไปรับ → ให้บริการ (เช็กอินด้วย) → กำลังพาไปส่ง → เสร็จ (ตอนเช็กเอาต์)</li>
+      <li>ระหว่างขั้นที่ทำงานอยู่ เบราว์เซอร์ส่งพิกัด (geolocation) ประมาณนาทีละครั้ง เฉพาะตอนเปิดหน้าพอร์ทัล เก็บเป็นจุดที่ลบเองใน 30 วัน (TTL: Time To Live อายุข้อมูล)</li>
+      <li>ลิงก์ติดตามส่งโทเคนในหัว <code>X-Access-Token</code> ซึ่ง CloudFront ส่งต่อถึง API (หัว Authorization ถูกตัดทิ้ง) · ครอบครัวเห็นแค่สถานะ ชื่อเล่น ระดับ และจุดล่าสุดจุดเดียว เจ้าของเห็นเส้นทางเต็มในหลังบ้าน</li>
+      <li>หัว Permissions-Policy (นโยบายสิทธิ์เบราว์เซอร์) อนุญาตตำแหน่งเฉพาะหน้าเว็บของเราเอง <code>geolocation=(self)</code></li>
+      <li>01:40 ทุกคืน โค้ดนับงาน คะแนน ใบรับรอง แล้วส่งการ์ดอนุมัติเลื่อนระดับ (ทั่วไป → ชำนาญ → อาวุโส) ลูกค้าเลือกขอระดับได้ (+10% / +20%)</li>
     </ol></div>
     <div class="flow"><h3>⑦ ข้อมูลวิเคราะห์และ Amazon Quick</h3><div class="who">SchedulerFn → S3 → Glue → Athena → Amazon Quick (เตรียมไว้ ยังไม่เปิด)</div><ol>
       <li>03:00 ทุกคืน SchedulerFn ส่งออกไฟล์ JSON Lines ลง S3 โดยตัด PII (ข้อมูลระบุตัวตน) ออก ไม่มีชื่อ เบอร์ ที่อยู่ ข้อมูลสุขภาพ หรือ LINE id</li>
@@ -326,18 +377,19 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
   <div class="scroll"><table class="stack">
     <thead><tr><th>ชื่อ</th><th>หน้าที่</th><th>ตั้งค่า</th><th>สิทธิ์ที่ได้</th></tr></thead>
     <tbody>
-      <tr><td data-l="ชื่อ" class="n"><code>ApiFn</code></td><td data-l="หน้าที่">หน้าเว็บสาธารณะ: ตั้งค่า วันว่าง สร้างนัด หน้าชำระเงิน</td><td data-l="ตั้งค่า">256 MB · 15 วินาที</td><td data-l="สิทธิ์">ตาราง (อ่าน/เขียน) · LINE · origin</td></tr>
+      <tr><td data-l="ชื่อ" class="n"><code>ApiFn</code></td><td data-l="หน้าที่">หน้าเว็บสาธารณะ: ตั้งค่า วันว่าง สร้างนัด หน้าชำระเงิน · พอร์ทัลผู้ช่วย (ขั้นงาน ตำแหน่ง) · หน้าติดตาม /track/ · ความสนใจ Assure</td><td data-l="ตั้งค่า">256 MB · 15 วินาที</td><td data-l="สิทธิ์">ตาราง (อ่าน/เขียน) · LINE · origin</td></tr>
       <tr><td data-l="ชื่อ" class="n"><code>AdminFn</code></td><td data-l="หน้าที่">หลังบ้านทั้งหมด รวมคิวรออนุมัติ</td><td data-l="ตั้งค่า">256 MB · 29 วินาที</td><td data-l="สิทธิ์">ตาราง · admin · LINE · Opn · origin</td></tr>
       <tr><td data-l="ชื่อ" class="n"><code>LineWebhookFn</code></td><td data-l="หน้าที่">ตรวจลายเซ็น LINE แล้วส่งต่อ</td><td data-l="ตั้งค่า">256 MB · 15 วินาที</td><td data-l="สิทธิ์">LINE · origin · เรียก LineAgentFn (ไม่มีสิทธิ์ตาราง)</td></tr>
       <tr><td data-l="ชื่อ" class="n"><code>LineAgentFn</code></td><td data-l="หน้าที่">บอท AI และปุ่มอนุมัติ</td><td data-l="ตั้งค่า">512 MB · 90 วินาที</td><td data-l="สิทธิ์">ตาราง · LINE · Opn · Bedrock (เฉพาะโมเดลที่ตั้ง) · Guardrail · เรียกผู้ตอบแชต/ผู้ตรวจ · อ่าน SSM</td></tr>
       <tr><td data-l="ชื่อ" class="n"><code>PaymentWebhookFn</code></td><td data-l="หน้าที่">รับแจ้งเงินเข้าจาก Opn</td><td data-l="ตั้งค่า">256 MB · 15 วินาที</td><td data-l="สิทธิ์">ตาราง · LINE · Opn · origin</td></tr>
-      <tr><td data-l="ชื่อ" class="n"><code>SchedulerFn</code></td><td data-l="หน้าที่">งานตั้งเวลา 13 งาน + ความเห็นผู้ช่วยเจ้าของ + ทีม AI หลังบ้าน</td><td data-l="ตั้งค่า">512 MB · 600 วินาที</td><td data-l="สิทธิ์">ตาราง · LINE · Opn · origin · เขียน S3 วิเคราะห์ · เรียกผู้ช่วยเจ้าของ/ผู้ตรวจย้อนหลัง</td></tr>
+      <tr><td data-l="ชื่อ" class="n"><code>SchedulerFn</code></td><td data-l="หน้าที่">งานตั้งเวลา 16 งาน (รวม Assure ทุก 15 นาที และทบทวนระดับ) + ความเห็นผู้ช่วยเจ้าของ + ทีม AI หลังบ้าน</td><td data-l="ตั้งค่า">512 MB · 600 วินาที</td><td data-l="สิทธิ์">ตาราง · LINE · Opn · origin · เขียน S3 วิเคราะห์ · เรียกผู้ช่วยเจ้าของ/ผู้ตรวจย้อนหลัง</td></tr>
       <tr><td data-l="ชื่อ" class="n">Tools Lambda</td><td data-l="หน้าที่">เครื่องมือของทุก Gateway (อยู่สิงคโปร์)</td><td data-l="ตั้งค่า">Node.js 22 · ชี้ตารางในไทย</td><td data-l="สิทธิ์">ตาราง (ข้ามภูมิภาค) · เรียก SchedulerFn เพื่อขอความเห็นผู้ช่วยเจ้าของ</td></tr>
-      <tr><td data-l="ชื่อ" class="n">AgentCore Runtime × 10</td><td data-l="หน้าที่">ผู้ตอบแชต · ผู้ตรวจ · ผู้ช่วยเจ้าของ · ผู้ตรวจย้อนหลัง · ผู้ฝึกสอน · ผู้ประสานงาน · ผู้คัดกรอง · ผู้ช่วยบัญชี · ผู้ช่วยการตลาด · ผู้จัดการ</td><td data-l="ตั้งค่า">Strands Agents SDK · Node.js 22</td><td data-l="สิทธิ์">โมเดลที่ตั้ง · Guardrail · Gateway ของตัวเองเท่านั้น · Memory (เฉพาะผู้ตอบแชต)</td></tr>
+      <tr><td data-l="ชื่อ" class="n">AgentCore Runtime × 11</td><td data-l="หน้าที่">ผู้ตอบแชต · ผู้ตรวจ · ผู้ช่วยเจ้าของ · ผู้ตรวจย้อนหลัง · ผู้ฝึกสอน · ผู้ประสานงาน · ผู้คัดกรอง · ผู้ช่วยบัญชี · ผู้ช่วยการตลาด · ผู้จัดการ · นักวิเคราะห์โอกาสตลาด</td><td data-l="ตั้งค่า">Strands Agents SDK · Node.js 22</td><td data-l="สิทธิ์">โมเดลที่ตั้ง · Guardrail · Gateway ของตัวเองเท่านั้น · Memory (เฉพาะผู้ตอบแชต)</td></tr>
       <tr><td data-l="ชื่อ" class="n">AgentCore Gateway × 4</td><td data-l="หน้าที่">concierge-tools · reviewer-tools · brief-tools · owner-tools</td><td data-l="ตั้งค่า">MCP · IAM (owner-tools ใช้ OAuth ผ่าน Cognito) · Policy LOG_ONLY</td><td data-l="สิทธิ์">เรียก Tools Lambda · ทุกตัวยกเว้น concierge-tools อ่านอย่างเดียว</td></tr>
       <tr><td data-l="ชื่อ" class="n">DynamoDB</td><td data-l="หน้าที่">ข้อมูลทั้งหมด ตารางเดียว (single table: เก็บหลายชนิดข้อมูลในตารางเดียว แยกด้วยคีย์ PK/SK)</td><td data-l="ตั้งค่า">จ่ายตามใช้ · PITR (Point-In-Time Recovery) · TTL (Time To Live) · มีดัชนีเสริม</td><td data-l="สิทธิ์">—</td></tr>
       <tr><td data-l="ชื่อ" class="n">S3 × 2</td><td data-l="หน้าที่">ไฟล์เว็บ และบันทึกการเข้าเว็บ</td><td data-l="ตั้งค่า">ปิดสาธารณะ · บังคับ https · เข้ารหัส</td><td data-l="สิทธิ์">CloudFront อ่านได้ผ่าน OAC</td></tr>
       <tr><td data-l="ชื่อ" class="n">S3 วิเคราะห์ · Glue · Athena</td><td data-l="หน้าที่">ข้อมูลวิเคราะห์ที่ตัด PII แล้ว ให้ Amazon Quick</td><td data-l="ตั้งค่า">JSON Lines · ฐาน <code>wangjai_analytics</code> · workgroup <code>wangjai-analytics</code></td><td data-l="สิทธิ์">SchedulerFn เขียน · Quick อ่านผ่าน Athena (ยังไม่เปิด)</td></tr>
+      <tr><td data-l="ชื่อ" class="n">Amazon Connect (เลือกได้)</td><td data-l="หน้าที่">โทรอัตโนมัติของ Assure</td><td data-l="ตั้งค่า">ไม่สร้างให้ ตั้งเองแล้วใส่ <code>connectInstanceArn</code></td><td data-l="สิทธิ์">SchedulerFn โทรออกได้เฉพาะ instance นั้น</td></tr>
       <tr><td data-l="ชื่อ" class="n">WAF</td><td data-l="หน้าที่">กรองก่อนถึงระบบ</td><td data-l="ตั้งค่า">IP อันตราย · กฎทั่วไป · อินพุตอันตราย · จอง/ล็อกอิน 100 ครั้ง/5 นาที/IP · webhook 2,000</td><td data-l="สิทธิ์">—</td></tr>
     </tbody>
   </table></div>
@@ -370,6 +422,8 @@ hr{border:0;border-top:1px solid var(--edge);margin:0}
       <li>หน้าตาการ์ดอนุมัติใน LINE จริง</li>
       <li>ทีมเอเจนต์บน AgentCore ที่สิงคโปร์ และการเรียกข้ามภูมิภาคไปตารางในไทย</li>
       <li>Amazon Quick ยังไม่ได้สมัคร ทุกอย่างฝั่ง Quick เป็นการเตรียมไว้</li>
+      <li>Amazon Connect ยังไม่เคยโทรจริง ยังไม่ได้ยืนยันว่าขอเบอร์ไทย (+66) ได้ และการกด “1” ตอบรับยังไม่ถูกอ่านกลับ</li>
+      <li>ตำแหน่งผู้ช่วยส่งได้เฉพาะตอนเปิดหน้าเว็บ (ข้อจำกัดของเว็บ แอปมือถือในอนาคตแก้ได้)</li>
     </ul>
   </div>
 </div></section>
