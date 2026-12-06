@@ -562,8 +562,9 @@ try {
   await page.waitForFunction(() => document.querySelector('.npc[data-role=concierge] .plate b')?.textContent === 'น้องใจ');
   r = await inPage(page, '/api/admin/team');
   check('renamed character saved', r.body.characters.find((c) => c.role === 'concierge').name === 'น้องใจ', JSON.stringify(r.body.characters[0]));
-  await page.evaluate(() => { const s = document.querySelector('#slider'); s.value = '600'; s.dispatchEvent(new Event('input')); });
-  check('replay clock moves to 10:00', (await page.textContent('#clockl')).includes('10:00'));
+  // pick a minute that exists on the slider whatever the time of day (max = now in Bangkok)
+  const want = await page.evaluate(() => { const s = document.querySelector('#slider'); const m = Math.min(600, Math.floor(+s.max / 2)); s.value = String(m); s.dispatchEvent(new Event('input')); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; });
+  check('replay clock moves to the chosen time', (await page.textContent('#clockl')).includes(want), want);
   await shot(page, 'admin-team-390.png');
   await noOverflow(page, 'team office 390px');
 

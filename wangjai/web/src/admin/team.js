@@ -7,7 +7,7 @@ const LOOK = {
   concierge: { skin: '#F2C9A0', hair: '#3B2A20', style: 'long', shirt: '#2E8B74', extra: 'headset' },
   reviewer: { skin: '#E8B98E', hair: '#1F1A17', style: 'short', shirt: '#2F4F8F', extra: 'glasses magnifier' },
   owner_brief: { skin: '#F5D0B0', hair: '#5A3A28', style: 'bob', shirt: '#D99A2B', extra: 'clipboard' },
-  auditor: { owl: true },
+  auditor: { skin: '#E0AE84', hair: '#2E2420', style: 'short', shirt: '#33507A', extra: 'glasses mug' },
   trainer: { skin: '#F0C8A0', hair: '#2A1E18', style: 'bun', shirt: '#C9587C', extra: 'book pointer' },
   coordinator: { skin: '#D9A57A', hair: '#2B2B2B', style: 'spiky', shirt: '#4A9A4A', extra: 'phone' },
   recruiter: { skin: '#F4CDB0', hair: '#7A4A2A', style: 'long', shirt: '#7E5BB5', extra: 'folder' },
@@ -39,19 +39,13 @@ const EXTRA = {
   folder: '<path d="M40 54 h7 l2 2 h7 v14 h-16 z" fill="#E8B84A" stroke="#B88A2A" stroke-width=".8"/>',
   calculator: '<rect x="42" y="52" width="14" height="18" rx="2" fill="#4A4A4A"/><rect x="44" y="54" width="10" height="4" fill="#BEE3C8"/><g fill="#ddd"><rect x="44" y="60" width="2.6" height="2.6"/><rect x="47.7" y="60" width="2.6" height="2.6"/><rect x="51.4" y="60" width="2.6" height="2.6"/><rect x="44" y="64" width="2.6" height="2.6"/><rect x="47.7" y="64" width="2.6" height="2.6"/><rect x="51.4" y="64" width="2.6" height="2.6" fill="#F2A65A"/></g>',
   megaphone: '<rect x="40" y="56" width="5" height="5" rx="1" fill="#B5862A"/><path d="M44 56 L58 50 V67 L44 61 Z" fill="#F2C14E" stroke="#B5862A" stroke-width="1"/>',
+  mug: '<rect x="44" y="56" width="10" height="11" rx="2" fill="#fff" stroke="#17784F" stroke-width="1.4"/><path d="M54 59 q4 0 4 3 q0 3 -4 3" fill="none" stroke="#17784F" stroke-width="1.4"/><path d="M47 53 q-1.5 -2 0 -4 M51 53 q-1.5 -2 0 -4" stroke="#9bb" stroke-width="1" fill="none"/>',
   tie: '<path d="M27 48 L32 52 L37 48" fill="none" stroke="#c9ccd2" stroke-width="1.4"/><path d="M30.5 50 L33.5 50 L33 53 L35 63 L32 66 L29 63 L31 53 Z" fill="#3A5A8A"/>',
 };
-const OWL = '<path d="M14 27 L17 11 L25 21 Z M50 27 L47 11 L39 21 Z" fill="#7B5B3E"/><ellipse cx="32" cy="44" rx="20" ry="25" fill="#8B6A4A"/>'
-  + '<ellipse cx="32" cy="52" rx="12" ry="15" fill="#E9D7B9"/><path d="M26 50 q3 3 6 0 q3 3 6 0 M26 56 q3 3 6 0 q3 3 6 0" stroke="#C9B08A" stroke-width="1.2" fill="none"/>'
-  + '<circle cx="24" cy="33" r="8" fill="#fff" stroke="#6b4f35" stroke-width="1.5"/><circle cx="40" cy="33" r="8" fill="#fff" stroke="#6b4f35" stroke-width="1.5"/>'
-  + '<g class="eyes"><circle cx="24" cy="33" r="3.6" fill="#1d1d1d"/><circle cx="40" cy="33" r="3.6" fill="#1d1d1d"/></g><path d="M30 39 L34 39 L32 44 Z" fill="#E8A33D"/>'
-  + '<path d="M12 46 Q10 58 18 64 M52 46 Q54 58 46 64" stroke="#6b4f35" stroke-width="2" fill="none"/><path d="M26 69 v3 M30 69 v3 M34 69 v3 M38 69 v3" stroke="#E8A33D" stroke-width="2"/>';
-
 export function avatar(role, size = 64) {
   const L = LOOK[role] || LOOK.concierge;
   let body;
-  if (L.owl) body = OWL;
-  else {
+  {
     const ex = L.extra.split(' ');
     body = (HAIR_BACK[L.style] ? `<path d="${HAIR_BACK[L.style]}" fill="${L.hair}"/>` : '')
       + `<path d="M14 72 V58 Q14 48 32 48 Q50 48 50 58 V72 Z" fill="${L.shirt}"/><rect x="28" y="41" width="8" height="9" fill="${L.skin}"/>`
@@ -65,6 +59,33 @@ export function avatar(role, size = 64) {
       + ex.map((x) => EXTRA[x] || '').join('');
   }
   return `<svg class="av" viewBox="0 0 64 72" width="${size}" height="${Math.round(size * 1.125)}" aria-hidden="true">${body}</svg>`;
+}
+
+// ---------- office scenery (original SVG, drawn behind each room) ----------
+const WIN = (x) => `<g transform="translate(${x} 14)"><rect width="92" height="58" rx="4" fill="#DDF1E5" stroke="#fff" stroke-width="4"/>`
+  + '<path d="M6 58 V36 h10 V26 h8 V40 h8 V20 h10 V44 h6 V30 h12 V58 Z" fill="#B9DCC6"/><circle cx="74" cy="16" r="7" fill="#fff" opacity=".9"/>'
+  + '<path d="M46 0 V58 M0 29 H92" stroke="#fff" stroke-width="3"/></g>';
+const PLANT = (x) => `<g transform="translate(${x} 40)"><path d="M14 30 q-14 -14 -6 -30 q8 12 6 30 M14 30 q14 -16 4 -28 q-6 12 -4 28 M14 30 q-2 -18 0 -26" fill="#2FA36B"/><path d="M4 30 h20 l-3 16 h-14 z" fill="#fff" stroke="#9CC9AF" stroke-width="1.5"/></g>`;
+const SIGN = (x, t) => `<g transform="translate(${x} 18)"><rect width="104" height="26" rx="13" fill="#17784F"/><text x="52" y="17.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff" font-family="IBM Plex Sans Thai,sans-serif">${t}</text></g>`;
+const SHELF = (x) => `<g transform="translate(${x} 22)"><rect width="70" height="4" fill="#C9DCD1"/><rect y="30" width="70" height="4" fill="#C9DCD1"/>`
+  + '<rect x="6" y="-18" width="8" height="18" fill="#17784F"/><rect x="15" y="-15" width="7" height="15" fill="#9CC9AF"/><rect x="23" y="-19" width="9" height="19" fill="#fff" stroke="#9CC9AF"/><rect x="44" y="-12" width="18" height="12" rx="2" fill="#E4F4EA" stroke="#9CC9AF"/>'
+  + '<rect x="8" y="12" width="20" height="18" rx="2" fill="#fff" stroke="#9CC9AF"/><rect x="34" y="14" width="7" height="16" fill="#2FA36B"/><rect x="42" y="12" width="7" height="18" fill="#B9DCC6"/></g>';
+const BOARD = (x) => `<g transform="translate(${x} 14)"><rect width="96" height="56" rx="3" fill="#fff" stroke="#C9DCD1" stroke-width="3"/>`
+  + '<path d="M10 44 L28 30 L44 36 L62 18 L84 24" fill="none" stroke="#2FA36B" stroke-width="3" stroke-linecap="round"/><path d="M10 12 h34 M10 20 h22" stroke="#9CC9AF" stroke-width="3" stroke-linecap="round"/></g>';
+const CLOCK = (x) => `<g transform="translate(${x} 30)"><circle r="12" fill="#fff" stroke="#9CC9AF" stroke-width="2.5"/><path d="M0 0 V-7 M0 0 L5 3" stroke="#14261C" stroke-width="1.8" stroke-linecap="round"/></g>`;
+const LAMP = (x) => `<g transform="translate(${x} 0)"><path d="M0 0 V12" stroke="#9CC9AF" stroke-width="2"/><path d="M-12 26 Q0 8 12 26 Z" fill="#fff" stroke="#9CC9AF" stroke-width="1.5"/></g>`;
+const COUNTER = '<g transform="translate(250 60)"><rect width="140" height="30" rx="6" fill="#fff" stroke="#9CC9AF" stroke-width="2"/><rect x="10" y="8" width="54" height="14" rx="7" fill="#2FA36B"/><text x="37" y="18.5" text-anchor="middle" font-size="9" fill="#fff" font-weight="700" font-family="sans-serif">LINE</text><circle cx="110" cy="15" r="7" fill="#E4F4EA" stroke="#9CC9AF"/></g>';
+const SCENE = {
+  front: WIN(18) + SIGN(130, 'วางใจ ยินดีต้อนรับ') + COUNTER + PLANT(370),
+  staff: BOARD(18) + SIGN(130, 'ห้องฝึกผู้ช่วย') + SHELF(250) + PLANT(340),
+  owner: SHELF(14) + CLOCK(118) + WIN(150) + PLANT(256),
+  back: SHELF(14) + LAMP(120) + BOARD(150) + PLANT(262),
+  manager: WIN(14) + LAMP(130) + BOARD(160) + PLANT(268),
+};
+export function scene(zone) {
+  return `<svg class="scene" viewBox="0 0 400 100" preserveAspectRatio="xMinYMin slice" aria-hidden="true" focusable="false">`
+    + '<rect width="400" height="100" fill="url(#wallg)"/><defs><linearGradient id="wallg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F4FAF6"/><stop offset="1" stop-color="#E4F4EA"/></linearGradient></defs>'
+    + (SCENE[zone] || '') + '<rect y="92" width="400" height="8" fill="#C9DCD1"/></svg>';
 }
 
 // ---------- page ----------
@@ -180,7 +201,7 @@ export async function teamPage(h) {
   function office() {
     return html`${ZONES.map((z) => {
       const cast = d.characters.filter((c) => c.zone === z.key);
-      return html`<section class="room room-${z.key}"><h2><span aria-hidden="true">${z.icon}</span> ${z.name}</h2><div class="desks">${cast.map((c) => desk(c, at))}</div></section>`;
+      return html`<section class="room room-${z.key}">${raw(scene(z.key))}<h2><span aria-hidden="true">${z.icon}</span> ${z.name}</h2><div class="desks">${cast.map((c) => desk(c, at))}</div></section>`;
     })}`;
   }
 

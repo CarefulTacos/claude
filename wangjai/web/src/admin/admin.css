@@ -87,8 +87,11 @@
 .clock .ticks{display:flex;justify-content:space-between}
 .clock .live{color:var(--danger);animation:pulse 1.6s infinite}
 .office{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;margin-bottom:18px}
-.room{grid-column:span 3;border:2px solid var(--line);border-radius:16px;padding:12px;position:relative;
-  background:repeating-conic-gradient(var(--bg) 0 25%,var(--surface) 0 50%) 0 0/26px 26px}
+.room{grid-column:span 3;border:2px solid var(--line);border-radius:16px;padding:12px;padding-top:12px;position:relative;overflow:hidden;
+  background:linear-gradient(transparent 0 100px,#EAF4EE 100px) ,repeating-linear-gradient(90deg,#fff 0 46px,#F1F8F3 46px 48px)}
+.room .scene{position:absolute;left:0;top:0;width:100%;height:100px;z-index:0;pointer-events:none}
+.room>h2,.room>.desks{position:relative;z-index:1}
+.room>.desks{margin-top:58px}
 .room-staff{grid-column:span 3}.room-owner,.room-back{grid-column:span 2}.room-manager{grid-column:span 2}
 .room h2{font-size:.95rem;margin:0 0 8px;display:inline-block;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:3px 10px}
 .desks{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}

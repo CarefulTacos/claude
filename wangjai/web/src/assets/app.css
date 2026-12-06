@@ -1,17 +1,13 @@
 /* Shared look for book.html and the admin app. Tokens match index.html. */
 :root{
-  --bg:#F5F8F7; --surface:#FFFFFF; --ink:#1A2A28; --muted:#566664; --line:#D9E3E0;
-  --jade:#1E6A5B; --jade-soft:#E3F0EC; --marigold:#C9861F; --marigold-soft:#FBF0DC; --on-jade:#FFFFFF;
+  --bg:#F4FAF6; --surface:#FFFFFF; --ink:#14261C; --muted:#4F6457; --line:#D6E8DD;
+  --jade:#17784F; --jade-soft:#E4F4EA; --marigold:#B7791F; --marigold-soft:#FBF3E2; --on-jade:#FFFFFF; --leaf:#2FA36B;
   --danger:#B3402E; --danger-soft:#FBE6E2;
   --f-display:"Bai Jamjuree","IBM Plex Sans Thai",system-ui,sans-serif;
   --f-body:"IBM Plex Sans Thai",system-ui,sans-serif;
   --f-mono:"IBM Plex Mono",ui-monospace,monospace;
   --r:14px;
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#0F1716; --surface:#16211F; --ink:#E5EEEB; --muted:#9DB0AC; --line:#26332F;
-  --jade:#5DBFA5; --jade-soft:#1B2E29; --marigold:#E9B15A; --marigold-soft:#2D2416; --on-jade:#0F1716;
-  --danger:#F08A76; --danger-soft:#3A1D17; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0F1716; --surface:#16211F; --ink:#E5EEEB; --muted:#9DB0AC; --line:#26332F;
   --jade:#5DBFA5; --jade-soft:#1B2E29; --marigold:#E9B15A; --marigold-soft:#2D2416; --on-jade:#0F1716;
@@ -26,7 +22,7 @@ h2{font-size:1.3rem;font-weight:600}
 h3{font-size:1.05rem;font-weight:600}
 p{margin:0}
 a{color:var(--jade)}
-:focus-visible{outline:3px solid var(--marigold);outline-offset:2px;border-radius:6px}
+:focus-visible{outline:3px solid var(--leaf);outline-offset:2px;border-radius:6px}
 .muted{color:var(--muted)}
 .small{font-size:.88rem}
 .mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
@@ -88,7 +84,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--jade);outline:none;bo
 .chip.paid{background:var(--jade-soft);color:var(--jade)}
 .chip.done{background:var(--line);color:var(--ink)}
 .chip.cancelled{background:var(--danger-soft);color:var(--danger)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .chip.confirmed{background:#1E2840;color:#9DB6EA}}
 
 /* tables */
 .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
