@@ -7,6 +7,7 @@ import { notifyOwner } from './line.js';
 import { providerFor } from '../payments/index.js';
 import { nowIso } from './http.js';
 import { isReady } from './staff.js';
+import { TIERS, tierOf, tierRank } from '../../../web/src/shared/tiers.js';
 import { bkkToday, addDays } from '../../../web/src/shared/booking-rules.js';
 
 // ---------- assistant auto-assignment ----------
@@ -36,6 +37,7 @@ export async function candidates(deps, b, { trainees = false } = {}) {
     .filter((a) => a.status === 'active' && String(a.weekdays || '').split(',').includes(wd))
     .filter((a) => !time || ((!a.avail_from || time >= a.avail_from) && (!a.avail_to || time <= a.avail_to)))
     .filter((a) => !busy(a.id))
+    .filter((a) => trainees || tierRank(tierOf(a)) >= tierRank(b.tier_requested)) // the family asked for at least this tier
     .map((a) => ({ ...a, week_jobs: load(a.id), same_district: a.district && a.district === b.district ? 1 : 0 }))
     .sort((x, y) => x.week_jobs - y.week_jobs || y.same_district - x.same_district || x.id - y.id);
 }
@@ -47,11 +49,12 @@ export async function autoAssign(deps, b, settings) {
   if (!['confirmed', 'paid'].includes(b.status)) return b;
   const [best] = await candidates(deps, b);
   if (!best) {
-    await audit(deps.repo, 'system', b.id, 'assign', 'จัดผู้ช่วยอัตโนมัติไม่ได้: ไม่มีผู้ช่วยว่าง');
-    await notifyOwner(deps, settings, `⚠️ ${b.code} ${thaiDate(b.date)} ${b.start_time} ยังไม่มีผู้ช่วยว่าง กรุณาจัดผู้ช่วยในหลังบ้าน`);
+    const tierNote = tierRank(b.tier_requested) > 0 ? ` ระดับ${TIERS[b.tier_requested].label}ขึ้นไป` : '';
+    await audit(deps.repo, 'system', b.id, 'assign', `จัดผู้ช่วยอัตโนมัติไม่ได้: ไม่มีผู้ช่วย${tierNote}ว่าง`);
+    await notifyOwner(deps, settings, `⚠️ ${b.code} ${thaiDate(b.date)} ${b.start_time} ยังไม่มีผู้ช่วย${tierNote}ว่าง กรุณาจัดผู้ช่วยในหลังบ้าน`);
     return b;
   }
-  const updated = await deps.repo.updateBooking(b.id, { assistant_id: best.id, updated_at: nowIso() }, { expect: { assistant_id: null } });
+  const updated = await deps.repo.updateBooking(b.id, { assistant_id: best.id, assistant_pay_pct: TIERS[tierOf(best)].pay_pct, updated_at: nowIso() }, { expect: { assistant_id: null } });
   if (!updated) return (await deps.repo.getBooking(b.id)) || b;
   await audit(deps.repo, 'system', b.id, 'assign', `มอบหมายผู้ช่วยอัตโนมัติ: ${best.nickname} (สัปดาห์นี้ ${best.week_jobs} งาน)`);
   return assignShadow(deps, updated);
@@ -61,6 +64,11 @@ export async function autoAssign(deps, b, settings) {
  *  trainee at a time; the senior signs off the practical checklist in the portal. Never blocks the booking. */
 export async function assignShadow(deps, b) {
   if (b.shadow_assistant_id || !b.assistant_id) return b;
+  // Seniors lead shadow jobs. Until the team has a senior, any ready assistant can (so training never stalls).
+  const team = await deps.repo.listAssistants();
+  const lead = team.find((a) => a.id === b.assistant_id);
+  const hasSenior = team.some((a) => a.status === 'active' && tierOf(a) === 'senior');
+  if (hasSenior && tierOf(lead) !== 'senior') return b;
   const upcoming = await deps.repo.listBookings({ from: addDays(bkkToday(), -1) });
   const taken = new Set(upcoming.filter((x) => x.status !== 'cancelled' && x.shadow_assistant_id && !x.shadow_signoff).map((x) => x.shadow_assistant_id));
   const [t] = (await candidates(deps, b, { trainees: true })).filter((a) => !taken.has(a.id));

@@ -1,4 +1,5 @@
-// Staff portal (assistants): training with the AI trainer, and my jobs (confirm, check in/out, can't go, sign off a trainee).
+// Staff portal (assistants): training with the AI trainer, my tier, and my jobs (confirm, phases with live location,
+// check in/out, can't go, sign off a trainee).
 // The personal link is /staff/#k=<token>. The token is kept in this browser only and removed from the address bar.
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -31,7 +32,7 @@ function signedOut(msg) {
 async function api(path, body) {
   const r = await fetch('/api/staff/' + path, {
     method: body ? 'POST' : 'GET',
-    headers: { Accept: 'application/json', Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { Accept: 'application/json', 'X-Access-Token': token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   let d = {};
@@ -178,15 +179,81 @@ async function moduleView(id) {
   act($('#reset'), async () => { const r = await api(`modules/${id}/scenario/reset`, {}); drawChat(r.transcript); $('#gres').innerHTML = ''; });
 }
 
+// ---------- tier ----------
+function tierCard(t) {
+  if (!t) return '';
+  const n = t.next;
+  const show = (c) => (c.key === 'rating' ? (c.have == null ? 'ยังไม่มีรีวิว' : `${c.have} / ${c.need}`) : c.key === 'jobs' || c.key === 'months' ? `${c.have} / ${c.need}` : c.ok ? 'ครบ' : 'ยังไม่ครบ');
+  return html`<section class="card stack" id="tier"><div class="row" style="justify-content:space-between"><h2>ระดับของฉัน</h2>
+      <span class="chip tier-${t.tier}">${t.label}${t.pay_pct ? ` · ค่าแรง +${t.pay_pct}%` : ''}</span></div>
+    ${t.review_pending ? html`<p class="note">เจ้าของกำลังทบทวนระดับของคุณ (หลังมีเรื่องด้านความปลอดภัย) ระหว่างนี้ยังรับงานได้ตามปกติถ้าไม่ได้ถูกพักงาน</p>` : ''}
+    <p class="small muted">งานที่จบแล้ว ${t.stats.jobs} งาน · คะแนนเฉลี่ย ${t.stats.rating ?? '-'} (${t.stats.ratings} รีวิว)</p>
+    ${n ? html`<h3>เป้าหมายถัดไป: ${n.label} (ค่าแรง +${n.pay_pct}%)</h3>
+      <ul class="checks">${n.checks.map((c) => html`<li class="${c.ok ? 'ok' : ''}"><span aria-hidden="true">${c.ok ? '✓' : '○'}</span> ${c.label} <span class="small muted">${show(c)}</span></li>`)}</ul>
+      <p class="small muted">ครบทุกข้อแล้ว ระบบจะเสนอเจ้าของให้อนุมัติเลื่อนระดับเอง (ตรวจทุกคืน)</p>`
+    : html`<p class="small">คุณอยู่ระดับสูงสุดแล้ว ขอบคุณที่ดูแลรุ่นน้อง: ได้ +${200} บาททุกครั้งที่ยืนยันทักษะผู้ช่วยใหม่ในงานคู่</p>`}
+  </section>`;
+}
+
+// ---------- live location (only during a job, only while this page is open) ----------
+const PHASE_BTN = { on_the_way: 'เริ่มเดินทางไปรับ', in_service: 'ถึงบ้านลูกค้า เริ่มให้บริการ', returning: 'เสร็จธุระ กำลังพาไปส่ง' };
+const SEND_EVERY_MS = 60e3;
+let geo = { watch: null, jobId: null, lastSent: 0, state: 'off', at: null };
+function geoText() {
+  if (geo.state === 'denied') return 'ไม่ได้รับอนุญาตให้ใช้ตำแหน่ง ครอบครัวจะเห็นแค่สถานะงาน (เปิดสิทธิ์ตำแหน่งให้เบราว์เซอร์ได้ในการตั้งค่าเครื่อง)';
+  if (geo.state === 'unsupported') return 'เครื่องนี้ส่งตำแหน่งไม่ได้ ครอบครัวจะเห็นแค่สถานะงาน';
+  if (geo.state === 'on') return `📍 กำลังส่งตำแหน่งให้ครอบครัว${geo.at ? ` · ล่าสุด ${geo.at}` : ''}`;
+  return '';
+}
+function paintGeo() { const el = $('#geo'); if (el) el.textContent = geoText(); }
+function hhmmNow() { return new Date(Date.now() + 7 * 3600e3).toISOString().slice(11, 16); }
+async function sendPoint(pos) {
+  const now = Date.now();
+  if (!geo.jobId || now - geo.lastSent < SEND_EVERY_MS) return;
+  geo.lastSent = now;
+  try {
+    await api(`jobs/${geo.jobId}/location`, { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy });
+    geo.at = hhmmNow(); paintGeo();
+  } catch (e) { if (/ระหว่างงาน/.test(e.message)) stopGeo(); }
+}
+function startGeo(jobId) {
+  if (geo.watch !== null && geo.jobId === jobId) return;
+  stopGeo();
+  geo.jobId = jobId;
+  if (!('geolocation' in navigator)) { geo.state = 'unsupported'; paintGeo(); return; }
+  geo.state = 'on';
+  geo.watch = navigator.geolocation.watchPosition(sendPoint, (err) => { if (err.code === 1) { geo.state = 'denied'; stopGeo(true); } paintGeo(); }, { enableHighAccuracy: true, maximumAge: 30e3, timeout: 30e3 });
+  paintGeo();
+}
+function stopGeo(keepState = false) {
+  if (geo.watch !== null && 'geolocation' in navigator) navigator.geolocation.clearWatch(geo.watch);
+  geo.watch = null;
+  if (!keepState) { geo.state = 'off'; geo.jobId = null; }
+}
+function onePosition() {
+  return new Promise((resolve) => {
+    if (!('geolocation' in navigator)) return resolve(null);
+    navigator.geolocation.getCurrentPosition((p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+      (err) => { if (err.code === 1) geo.state = 'denied'; resolve(null); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 30e3 });
+  });
+}
+
 // ---------- jobs ----------
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 async function jobs() {
-  const d = await api('jobs');
+  const [d, m] = await Promise.all([api('jobs'), api('me')]);
+  me = m;
   const list = d.jobs.sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time));
+  const tracked = list.find((j) => j.tracking);
   mount(html`${tabs()}
+    ${me.training_status === 'ready' ? tierCard(me.tier) : ''}
     <p class="small muted">งานตั้งแต่เมื่อวานถึงอีก 14 วัน · ห้ามยกหรืออุ้มผู้สูงอายุทั้งตัว ถ้าหน้างานไม่ตรงกับที่แจ้ง โทรหาเจ้าของก่อน · ฉุกเฉินโทร 1669</p>
+    <p class="small muted">ตำแหน่งของคุณถูกส่งเฉพาะช่วงที่กดเริ่มงานจนเช็กเอาต์ และเฉพาะตอนที่หน้านี้เปิดอยู่ (ถ้าปิดหน้า/ล็อกจอนาน ตำแหน่งจะหยุดอัปเดต แอปมือถือในอนาคตจะส่งได้ต่อเนื่องกว่า) ครอบครัวเห็นแค่ตำแหน่งล่าสุด เจ้าของเห็นเส้นทาง เก็บ 30 วันแล้วลบ</p>
+    <p class="note" id="geo" role="status" ${tracked ? '' : 'hidden'}></p>
     ${list.length ? list.map((j) => jobCard(j, d.practical)) : html`<p class="empty">ยังไม่มีงาน</p>`}`);
   wireTabs();
+  if (tracked) startGeo(tracked.id); else stopGeo();
+  paintGeo();
   for (const card of $$('[data-job]')) wireJob(card, list.find((j) => String(j.id) === card.dataset.job), d.practical);
 }
 
@@ -214,9 +281,13 @@ function jobCard(j, practical) {
     ${j.done ? html`<p class="stamp">งานเสร็จแล้ว</p>` : !lead ? html`<p class="small muted">ในงานคู่ รุ่นพี่เป็นคนเช็กอิน/เช็กเอาต์ คุณช่วยตามที่รุ่นพี่บอก</p>
       ${!j.checkin_at ? html`<div class="row"><button class="btn ghost sm" type="button" data-cant>ไปไม่ได้</button></div>` : ''}` : html`
       <p class="small">${j.confirmed_at ? `✓ ยืนยันรับงานแล้ว` : ''}${j.checkin_at ? ` · ✓ เช็กอิน ${WD_TIME(j.checkin_at)}` : ''}${j.checkout_at ? ` · ✓ เช็กเอาต์ ${WD_TIME(j.checkout_at)}` : ''}</p>
+      ${j.tier_requested && j.tier_requested !== 'common' ? html`<p class="small">ครอบครัวขอ<b>${j.tier_requested === 'senior' ? 'ผู้ช่วยอาวุโส' : 'ผู้ช่วยชำนาญ'}</b></p>` : ''}
+      ${j.phase ? html`<p class="small"><span class="chip paid">ตอนนี้: ${j.phase_label}</span></p>` : ''}
       <div class="row">
         ${!j.confirmed_at ? html`<button class="btn sm" type="button" data-confirm>ยืนยันรับงาน</button>` : ''}
-        ${!j.checkin_at && isToday ? html`<button class="btn sm" type="button" data-checkin>เช็กอิน (ถึงบ้านลูกค้าแล้ว)</button>` : ''}
+        ${isToday && !j.phase && !j.checkin_at ? html`<button class="btn sm" type="button" data-phase="on_the_way">${PHASE_BTN.on_the_way}</button>` : ''}
+        ${!j.checkin_at && isToday ? html`<button class="btn sm${j.phase ? '' : ' ghost'}" type="button" data-checkin>${j.phase ? PHASE_BTN.in_service : 'เช็กอิน (ถึงบ้านลูกค้าแล้ว)'}</button>` : ''}
+        ${isToday && j.checkin_at && !j.checkout_at && j.phase !== 'returning' ? html`<button class="btn ghost sm" type="button" data-phase="returning">${PHASE_BTN.returning}</button>` : ''}
         ${!j.checkin_at ? html`<button class="btn ghost sm" type="button" data-cant>ไปไม่ได้</button>` : ''}
       </div>
       ${j.checkin_at && !j.checkout_at ? html`<form class="stack" data-checkout><h3>เช็กเอาต์ (ส่งกลับถึงบ้านแล้ว)</h3>
@@ -236,7 +307,15 @@ function jobCard(j, practical) {
 function wireJob(card, j, practical) {
   const b = (sel) => $(sel, card);
   if (b('[data-confirm]')) act(b('[data-confirm]'), async () => { await api(`jobs/${j.id}/confirm`, {}); await jobs(); });
-  if (b('[data-checkin]')) act(b('[data-checkin]'), async () => { await api(`jobs/${j.id}/checkin`, {}); await jobs(); });
+  if (b('[data-checkin]')) act(b('[data-checkin]'), async () => {
+    if (j.phase) await api(`jobs/${j.id}/phase`, { phase: 'in_service' }); else await api(`jobs/${j.id}/checkin`, {});
+    await jobs();
+  });
+  for (const pb of $$('[data-phase]', card)) act(pb, async () => {
+    const pos = pb.dataset.phase === 'on_the_way' ? await onePosition() : null;
+    await api(`jobs/${j.id}/phase`, { phase: pb.dataset.phase, ...(pos || {}) });
+    await jobs();
+  });
   if (b('[data-cant]')) act(b('[data-cant]'), async () => {
     const reason = prompt('ไปไม่ได้เพราะอะไร (ระบบจะหาคนแทนและแจ้งเจ้าของ)');
     if (!reason || !reason.trim()) return;
@@ -251,6 +330,7 @@ function wireJob(card, j, practical) {
     act(btn, async () => {
       const f = new FormData(co);
       await api(`jobs/${j.id}/checkout`, { actual_end: f.get('actual_end'), transport: Number(f.get('transport') || 0), note: String(f.get('note') || '') });
+      stopGeo();
       await jobs();
     });
   }

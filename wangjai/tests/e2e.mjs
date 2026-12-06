@@ -150,6 +150,11 @@ try {
   await page.click(`#cal button[data-date="${D1}"]`);
   const est = await page.textContent('#est-total');
   eq('live estimate shows half-day price', est.replace(/,/g, ''), '1490');
+  eq('booking page lists 3 assistant tiers', await page.$$eval('input[name=tier]', (x) => x.map((i) => i.value)), ['common', 'experienced', 'senior']);
+  await page.check('input[name=tier][value=senior]');
+  eq('choosing a senior assistant adds 20% live', (await page.textContent('#est-total')).replace(/,/g, ''), '1788');
+  check('tier option shows its price', (await page.textContent('#tiers [data-tier=experienced]')).includes('1,639'), await page.textContent('#tiers [data-tier=experienced]'));
+  await page.check('input[name=tier][value=common]');
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'book-mobile-390.png');
   await noOverflow(page, 'book.html 390px');
@@ -568,6 +573,70 @@ try {
   await page.goto(BASE + '/admin/#/assistants');
   await page.waitForSelector('.item');
   check('trainee shows training chip in assistants list', (await page.textContent('#view, main')).includes('กำลังเทรน'));
+
+  // ===== tiers + live tracking =====
+  {
+    r = await jpost(page, '/api/admin/assistants', { nickname: 'พี่ดาว', phone: '0811112222', district: 'คลองเตย', weekdays: ['0', '1', '2', '3', '4', '5', '6'], status: 'active', training_status: 'ready' });
+    const sid = r.body.assistant.id;
+    eq('owner cannot change a tier without a reason', (await jpost(page, `/api/admin/assistants/${sid}/tier`, { tier: 'senior' })).status, 400);
+    eq('owner promotes with a reason', (await jpost(page, `/api/admin/assistants/${sid}/tier`, { tier: 'senior', reason: 'มีประสบการณ์ดูแลผู้สูงอายุ 5 ปี' })).status, 200);
+    await page.goto(BASE + `/admin/#/assistant/${sid}`);
+    await page.waitForSelector('#tier-box h2');
+    check('assistant page shows tier panel', (await page.textContent('#tier-box')).includes('ผู้ช่วยอาวุโส'));
+    await noOverflow(page, 'assistant tier panel 390px');
+    const sportal = (await jpost(page, `/api/admin/assistants/${sid}/portal-link`, {})).body.link;
+    const TD = addDays(cfg.minDate, 6);
+    r = await jpost(page, '/api/bookings', bookingBody({ date: TD, tier: 'senior', booker_phone: '0861234567' }));
+    eq('public booking with a senior tier', r.status, 201);
+    const tcode = r.body.code;
+    const tlist = (await inPage(page, `/api/admin/bookings?from=${TD}&to=${TD}`)).body;
+    const tb = (tlist.bookings || tlist.rows || []).find((x) => x.code === tcode);
+    check('tier booking found', !!tb, JSON.stringify(Object.keys(tlist)));
+    eq('family pays the senior premium', tb.money.service, 1788);
+    eq('tier booking confirmed', (await jpost(page, `/api/admin/bookings/${tb.id}`, { status: 'confirmed' }, 'PATCH')).status, 200);
+    eq('tier booking moved to today with the senior', (await jpost(page, `/api/admin/bookings/${tb.id}`, { date: cfg.today, assistant_id: sid }, 'PATCH')).status, 200);
+    r = await inPage(page, `/api/admin/bookings/${tb.id}`);
+    eq('senior pay uplift on the booking', r.body.booking.money.base_pay, Math.round(750 * 1.3));
+
+    const geoCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, geolocation: { latitude: 13.7367, longitude: 100.5231, accuracy: 20 }, permissions: ['geolocation'] });
+    const sp = await geoCtx.newPage();
+    sp.on('pageerror', (e) => consoleErrors.push('staff-geo: ' + e.message));
+    await sp.goto(BASE + new URL(sportal).pathname + new URL(sportal).hash);
+    await sp.waitForSelector('#tier');
+    check('portal shows my tier', (await sp.textContent('#tier')).includes('ผู้ช่วยอาวุโส'));
+    await sp.click(`[data-job="${tb.id}"] [data-phase=on_the_way]`);
+    await sp.waitForFunction((id) => (document.querySelector(`[data-job="${id}"]`) || {}).textContent?.includes('ตอนนี้: เดินทางไปรับ'), tb.id);
+    await sp.waitForFunction(() => /กำลังส่งตำแหน่ง/.test((document.querySelector('#geo') || {}).textContent || ''), null, { timeout: 15000 }).catch(() => {});
+    check('portal says location is being shared', /กำลังส่งตำแหน่ง/.test(await sp.textContent('#geo')), await sp.textContent('#geo'));
+    await shot(sp, 'staff-tracking-390.png');
+    await noOverflow(sp, 'staff portal tracking 390px');
+    r = await inPage(page, `/api/admin/bookings/${tb.id}`);
+    eq('phase is on the way', r.body.tracking.phase, 'on_the_way');
+    check('first position stored', r.body.tracking.last_pos && Math.abs(r.body.tracking.last_pos.lat - 13.7367) < 0.001, JSON.stringify(r.body.tracking.last_pos));
+    check('family link made', /\/track\/#t=\d+\./.test(r.body.tracking.link || ''), r.body.tracking.link);
+
+    const fam = await mobile.newPage();
+    fam.on('pageerror', (e) => consoleErrors.push('track: ' + e.message));
+    await fam.goto(r.body.tracking.link.replace(/^https?:\/\/[^/]+/, BASE));
+    await fam.waitForSelector('.steps');
+    check('family page shows the phase', (await fam.textContent('#app')).includes('เดินทางไปรับ'));
+    check('family page links the last position to Google Maps', (await fam.getAttribute('.where a', 'href')).includes('13.7367'));
+    check('family page shows assistant tier', (await fam.textContent('#app')).includes('ผู้ช่วยอาวุโส'));
+    await shot(fam, 'track-390.png');
+    await noOverflow(fam, 'track page 390px');
+
+    await sp.click(`[data-job="${tb.id}"] [data-checkin]`);
+    await sp.waitForSelector(`[data-job="${tb.id}"] [data-phase=returning]`);
+    await fam.reload();
+    await fam.waitForSelector('.steps');
+    check('family page follows to "ให้บริการ"', (await fam.textContent('.chip')).includes('ให้บริการ'));
+    await page.goto(BASE + `/admin/#/booking/${tb.id}`);
+    await page.waitForSelector('svg.trail');
+    check('admin booking shows the trail', true);
+    await noOverflow(page, 'booking trail 390px');
+    eq('wrong family token refused', await fam.evaluate(async () => (await fetch('/api/track', { headers: { Authorization: 'Bearer 1.' + 'x'.repeat(32) } })).status), 404);
+    await fam.close(); await sp.close(); await geoCtx.close();
+  }
 
   // ===== AI team office =====
   await page.goto(BASE + '/admin/#/team');

@@ -9,6 +9,8 @@ import { toCsv, csvResponse } from '../lib/csv.js';
 import { issuePortalToken, revokePortalToken, portalLink, TRAINING_STATUS, queueJob } from '../lib/staff.js';
 import { ledger, computeMoney, cancellationFor } from '../../../web/src/shared/pricing.js';
 import { bkkToday, addDays, isYmd, isTime, normalizePhone, PURPOSES } from '../../../web/src/shared/booking-rules.js';
+import { setTier, recordIncident, listIncidents, tierHistory, tierProgress } from '../lib/tiers.js';
+import { TIERS, tierOf, tierStats, tierLabel } from '../../../web/src/shared/tiers.js';
 import { CHARACTERS, TASK_LABEL, OUTCOME_LABEL, BUSY_STALE_MS, listActivity } from '../lib/activity.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -142,7 +144,11 @@ export async function listAssistants({ repo }) {
   const order = { active: 0, paused: 1, left: 2 };
   const assistants = list.map((a) => ({ ...a, jobs: jobs[a.id] || 0 }))
     .sort((x, y) => (order[x.status] ?? 3) - (order[y.status] ?? 3) || x.nickname.localeCompare(y.nickname, 'th'));
-  return json({ ok: true, assistants: assistants.map(({ portal_token_hash, ...a }) => ({ ...a, has_portal: !!portal_token_hash && a.portal_token_expires > nowIso() })), statuses: A_STATUS, training_statuses: TRAINING_STATUS });
+  return json({
+    ok: true,
+    assistants: assistants.map(({ portal_token_hash, ...a }) => ({ ...a, tier: tierOf(a), tier_label: tierLabel(a.tier), has_portal: !!portal_token_hash && a.portal_token_expires > nowIso() })),
+    statuses: A_STATUS, training_statuses: TRAINING_STATUS, tiers: Object.fromEntries(Object.entries(TIERS).map(([k, t]) => [k, t.label])),
+  });
 }
 
 export async function saveAssistant({ request, repo, params }) {
@@ -165,6 +171,8 @@ export async function saveAssistant({ request, repo, params }) {
     line_id: t('line_id', 80), district: t('district', 60), weekdays: wd, avail_from: tm('avail_from'), avail_to: tm('avail_to'),
     background_checked: body.background_checked ? 1 : 0,
     trained_date: d('trained_date'), insurance_expiry: d('insurance_expiry'), status, notes: t('notes', 1000), updated_at: nowIso(),
+    // Tier evidence the owner checks by hand (the tier itself only changes through the tier buttons/approvals).
+    refresher_date: d('refresher_date'), cert_verified: body.cert_verified ? 1 : 0, cert_expiry: d('cert_expiry'), cert_name: t('cert_name', 120),
     // Owner can move an assistant along by hand (e.g. someone experienced): ready skips the course.
     ...(TRAINING_STATUS[body.training_status] ? { training_status: body.training_status } : {}),
   };
@@ -192,6 +200,46 @@ export async function revokePortal(ctx) {
   if (!a) return fail(404, 'ไม่พบผู้ช่วย');
   await audit(ctx.repo, 'admin', null, 'assistant', `ปิดลิงก์พอร์ทัลของ ${a.nickname}`);
   return json({ ok: true });
+}
+
+// ---------- tiers (ผู้ช่วย / ผู้ช่วยชำนาญ / ผู้ช่วยอาวุโส) ----------
+export async function assistantTier({ repo, params }) {
+  const a = await repo.getAssistant(params.id);
+  if (!a) return fail(404, 'ไม่พบผู้ช่วย');
+  const incidents = await listIncidents(repo, a.id);
+  const stats = tierStats(a.id, await repo.listBookings(), incidents);
+  return json({ ok: true, progress: tierProgress(a, stats), history: (await tierHistory(repo, a.id)).events.slice().reverse(), incidents });
+}
+
+/** Owner sets the tier by hand (promote, demote) or clears the review flag after an automatic drop. */
+export async function changeTier(ctx) {
+  const a = await ctx.repo.getAssistant(ctx.params.id);
+  if (!a) return fail(404, 'ไม่พบผู้ช่วย');
+  const body = await readJson(ctx.request);
+  const to = String(body.tier || '');
+  if (!TIERS[to]) return fail(400, 'ระดับไม่ถูกต้อง');
+  const reason = String(body.reason || '').trim().slice(0, 300);
+  if (to === tierOf(a)) {
+    const u = await ctx.repo.updateAssistant(a.id, { tier_review_pending: 0, updated_at: nowIso() });
+    await audit(ctx.repo, 'admin', null, 'assistant', `${a.nickname}: ทบทวนแล้ว คงระดับ${tierLabel(to)}${reason ? ` (${reason})` : ''}`);
+    return json({ ok: true, assistant: u });
+  }
+  if (!reason) return fail(400, 'ใส่เหตุผลสั้น ๆ (เก็บในประวัติระดับ)');
+  return json({ ok: true, assistant: await setTier(ctx, a, to, { by: 'admin', reason }) });
+}
+
+/** A safety complaint the owner has confirmed: kept on file, automatic drop of one tier pending review. */
+export async function addIncident(ctx) {
+  const a = await ctx.repo.getAssistant(ctx.params.id);
+  if (!a) return fail(404, 'ไม่พบผู้ช่วย');
+  const body = await readJson(ctx.request);
+  const note = String(body.note || '').trim();
+  if (note.length < 5) return fail(400, 'บันทึกว่าเกิดอะไรขึ้น');
+  const bookingId = body.booking_id ? Number(body.booking_id) : null;
+  if (bookingId !== null && !(await ctx.repo.getBooking(bookingId))) return fail(400, 'ไม่พบนัดนี้');
+  const s = await loadSettings(ctx.repo, ctx.brand);
+  const r = await recordIncident(ctx, s, a, { bookingId, note, by: 'admin' });
+  return json({ ok: true, ...r });
 }
 
 // ---------- job applications (recruiter) ----------

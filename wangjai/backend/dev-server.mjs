@@ -26,7 +26,7 @@ const brand = JSON.parse(readFileSync(path.join(HERE, '..', 'brand.config.json')
 export const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://api.omise.co https://cdn.omise.co; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 const STATIC_HEADERS = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()', 'Content-Security-Policy': CSP,
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self)', 'Content-Security-Policy': CSP,
 };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.ico': 'image/x-icon' };
 

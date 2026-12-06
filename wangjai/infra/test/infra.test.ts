@@ -165,6 +165,20 @@ test('schedules: nightly audit 02:30 and analytics export 03:00', () => {
   assert.equal(by.manager.ScheduleExpression, 'cron(10 7 * * ? *)');
   assert.equal(by['analytics-export'].ScheduleExpression, 'cron(0 3 * * ? *)');
   assert.equal(by.assure.ScheduleExpression, 'rate(15 minutes)');
+  assert.equal(by.tiers.ScheduleExpression, 'cron(40 1 * * ? *)');
+});
+
+test('CloudFront: portal/tracking token header reaches the API; only our own pages may ask for location', () => {
+  const orp = Object.values(t.findResources('AWS::CloudFront::OriginRequestPolicy'))[0].Properties.OriginRequestPolicyConfig;
+  assert.ok(orp.HeadersConfig.Headers.includes('X-Access-Token'));
+  const pols = Object.values(t.findResources('AWS::CloudFront::ResponseHeadersPolicy')).map((x) => JSON.stringify(x.Properties));
+  for (const p of pols) assert.match(p, /geolocation=\(self\)/);
+});
+
+test('CloudFront: /staff and /track (family tracking page) redirect to their folder pages', () => {
+  const code = JSON.stringify(Object.values(t.findResources('AWS::CloudFront::Function')).map((x) => x.Properties.FunctionCode));
+  assert.match(code, /'\/staff'/);
+  assert.match(code, /'\/track'/);
 });
 
 test('Amazon Quick prep: private analytics bucket, Glue tables match the export schema, Athena workgroup', async () => {

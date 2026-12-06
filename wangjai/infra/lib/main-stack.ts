@@ -216,7 +216,7 @@ export class MainStack extends Stack {
     const indexRewrite = new cloudfront.Function(this, 'IndexRewrite', {
       runtime: cloudfront.FunctionRuntime.JS_2_0,
       comment: 'Directory URLs -> index.html',
-      code: cloudfront.FunctionCode.fromInline(`function handler(event) { var r = event.request; if (r.uri.endsWith('/')) r.uri += 'index.html'; else if (r.uri === '/admin' || r.uri === '/staff') { return { statusCode: 301, statusDescription: 'Moved', headers: { location: { value: r.uri + '/' } } }; } return r; }`),
+      code: cloudfront.FunctionCode.fromInline(`function handler(event) { var r = event.request; if (r.uri.endsWith('/')) r.uri += 'index.html'; else if (r.uri === '/admin' || r.uri === '/staff' || r.uri === '/track') { return { statusCode: 301, statusDescription: 'Moved', headers: { location: { value: r.uri + '/' } } }; } return r; }`),
     });
     const forwardHost = new cloudfront.Function(this, 'ForwardHost', {
       runtime: cloudfront.FunctionRuntime.JS_2_0,
@@ -231,7 +231,7 @@ export class MainStack extends Stack {
         strictTransportSecurity: { accessControlMaxAge: Duration.days(365), includeSubdomains: true, override: true },
         contentSecurityPolicy: { contentSecurityPolicy: CSP, override: true },
       },
-      customHeadersBehavior: { customHeaders: [{ header: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()', override: true }, ...extra] },
+      customHeadersBehavior: { customHeaders: [{ header: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self)', override: true }, ...extra] },
     });
     const siteHeaders = securityHeaders('SiteHeaders');
     const adminHeaders = securityHeaders('AdminHeaders', [{ header: 'X-Robots-Tag', value: 'noindex, nofollow', override: true }, { header: 'Cache-Control', value: 'no-store', override: false }]);
@@ -246,6 +246,7 @@ export class MainStack extends Stack {
       comment: 'API: forward what the handlers read, never the Host header',
       headerBehavior: cloudfront.OriginRequestHeaderBehavior.allowList(
         'Origin', 'Sec-Fetch-Site', 'Content-Type', 'Accept', 'User-Agent', 'X-Line-Signature', 'X-Site-Host', 'CloudFront-Viewer-Address',
+        'X-Access-Token', // staff portal + family tracking token (Authorization is not forwarded with caching disabled)
       ),
       cookieBehavior: cloudfront.OriginRequestCookieBehavior.all(),
       queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.all(),
@@ -322,6 +323,7 @@ export class MainStack extends Stack {
     schedule('ManagerCheck', 'rate(1 hour)', 'manager-check');          // may pause a broken agent, alerts once a day
     schedule('ManagerReport', 'cron(10 7 * * ? *)', 'manager');         // morning report on every agent and job
     schedule('AssureCheckins', 'rate(15 minutes)', 'assure');           // Wangjai Assure: daily check-ins, reminders, calls, contacts, dispatch requests
+    schedule('TierReview', 'cron(40 1 * * ? *)', 'tiers');              // assistants who reached the next tier → owner approval (never automatic)
 
     // ---------- analytics catalog: Glue tables + Athena workgroup (data source for Amazon Quick) ----------
     if (props.analyticsCatalog !== false) this.analyticsCatalog(name, analyticsBucket);

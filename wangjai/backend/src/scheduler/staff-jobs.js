@@ -18,6 +18,8 @@ import { textProblems } from '../agent/staff.js';
 import { maskPii } from '../agent/team.js';
 import { briefBooking } from './agent-jobs.js';
 import { nowIso } from '../lib/http.js';
+import { phaseClock } from '../lib/tracking.js';
+import { tierReview } from '../lib/tiers.js';
 import { bkkToday, addDays } from '../../../web/src/shared/booking-rules.js';
 import { ledger } from '../../../web/src/shared/pricing.js';
 
@@ -69,7 +71,8 @@ export async function familyReport(deps, s, _nowMs, input = {}) {
   const claimed = await deps.repo.updateBooking(b.id, { family_report_status: 'working' }, { expect: { family_report_status: null } });
   if (!claimed) return { status: 'skipped' };
   const asst = await deps.repo.getAssistant(b.assistant_id);
-  const facts = { booking: { ...briefBooking(b), elder_name: b.elder_name }, assistant_nickname: asst ? asst.nickname : 'ผู้ช่วย', returned_home_at: b.actual_end, note: b.checkout_note };
+  // Phase times (Bangkok HH:MM) only: the family report never carries coordinates.
+  const facts = { booking: { ...briefBooking(b), elder_name: b.elder_name }, assistant_nickname: asst ? asst.nickname : 'ผู้ช่วย', returned_home_at: b.actual_end, note: b.checkout_note, phase_times: phaseClock(b) };
   const ownerCopy = async (why, draft) => {
     await notifyOwner(deps, s, `📝 รายงานถึงครอบครัว ${b.code} ยังไม่ได้ส่ง (${why})\nบันทึกของผู้ช่วย: ${b.checkout_note}${draft ? `\n\nร่างที่ AI เขียน:\n${draft}` : ''}\n\nตรวจแล้วส่งเองใน LINE OA Manager`);
   };
@@ -77,7 +80,7 @@ export async function familyReport(deps, s, _nowMs, input = {}) {
   if (s.agents_coordinator_enabled === false) { status = 'owner'; await ownerCopy('ปิดผู้ประสานงาน AI ไว้'); }
   else if (!b.line_user_id) { status = 'no_line'; await ownerCopy('ลูกค้าไม่ได้เชื่อม LINE'); }
   else {
-    const r = await staffAgent(deps, 'coordinator', 'family_report', { booking: facts.booking, note: b.checkout_note, returned_home_at: b.actual_end, assistant_nickname: facts.assistant_nickname });
+    const r = await staffAgent(deps, 'coordinator', 'family_report', { booking: facts.booking, note: b.checkout_note, returned_home_at: b.actual_end, assistant_nickname: facts.assistant_nickname, phase_times: facts.phase_times });
     const problems = r.text ? textProblems(r.text) : ['ไม่มีร่าง'];
     let verdict = { verdict: 'block', reasons: [] };
     if (r.text && !r.needs_owner && !problems.length) verdict = await staffAgent(deps, 'reviewer', 'check', { text: r.text, purpose: 'รายงานถึงครอบครัวของผู้สูงอายุทาง LINE', facts });
@@ -198,6 +201,6 @@ export async function marketing(deps, s, nowMs, input = {}) {
 }
 
 export const STAFF_JOBS = {
-  coordinate, 'family-report': familyReport, 'screen-applicant': screenApplicant, payroll, marketing,
+  coordinate, 'family-report': familyReport, tiers: tierReview, 'screen-applicant': screenApplicant, payroll, marketing,
 };
 

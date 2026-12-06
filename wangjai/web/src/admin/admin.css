@@ -166,3 +166,8 @@
 .asitem{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:4px;min-width:0;background:var(--surface)}
 .asitem summary{cursor:pointer}
 .asboard td:nth-child(2){white-space:nowrap}
+/* ---------- assistant tiers + job trail ---------- */
+.chip.tier-common{background:var(--line);color:var(--ink)}
+.chip.tier-experienced{background:var(--jade-soft);color:var(--jade)}
+.chip.tier-senior{background:var(--jade);color:var(--on-jade)}
+.trail{width:min(320px,100%);height:auto;display:block;margin:4px 0}

@@ -1,17 +1,20 @@
 // Staff portal API (/api/staff/*) for assistants, and the job application form (/api/apply).
-// Auth: "Authorization: Bearer <portal token>" (the page reads it from the #k= fragment of the personal link).
+// Auth: "X-Access-Token: <portal token>" (or Authorization: Bearer; the page reads it from the #k= fragment of the personal link).
 //
 // Training (trainer + reviewer agents): lessons, code-graded quizzes, role-play scenarios graded by the
 // reviewer, questions answered only from the handbook. Finished → owner approves → shadow job with a
 // senior → the senior signs off the practical checklist → ready for jobs.
 // Jobs (coordinator): confirm, check in, check out (note for the family), can't go, sign off a trainee.
-import { json, fail, readJson, handleError, sameOrigin, clientIp, nowIso } from '../lib/http.js';
+import { json, fail, readJson, handleError, sameOrigin, clientIp, nowIso, accessToken } from '../lib/http.js';
 import { hit } from '../lib/ratelimit.js';
 import { loadSettings } from '../lib/settings.js';
 import { notifyOwner } from '../lib/line.js';
 import { audit, thaiDate, purposeLabel } from '../lib/bookings.js';
 import { requestApproval } from '../lib/approvals.js';
-import { autoAssign } from '../lib/ops.js';
+import { autoAssign, siteUrl } from '../lib/ops.js';
+import { tierProgress, listIncidents } from '../lib/tiers.js';
+import { PHASE_LABEL, canMoveTo, validPoint, addPoint, ensureTrackToken, trackLink, ACTIVE_PHASES } from '../lib/tracking.js';
+import { tierStats, tierOf, MENTOR_BONUS } from '../../../web/src/shared/tiers.js';
 import {
   assistantByToken, loadProgress, saveProgress, moduleState, allComplete, staffAgent, queueJob, TRAINING_STATUS,
 } from '../lib/staff.js';
@@ -36,6 +39,7 @@ async function me(ctx) {
     pass_rule: PASS_RULE, owner_note: p.owner_note || '', practical: PRACTICAL,
     modules: MODULES.map((m) => ({ id: m.id, title: m.title, minutes: m.minutes, ...moduleState(p, m) })),
     can_submit: a.training_status === 'training' && allComplete(p),
+    tier: tierProgress(a, tierStats(a.id, await ctx.repo.listBookings(), await listIncidents(ctx.repo, a.id))),
   });
 }
 
@@ -172,6 +176,9 @@ function jobView(b, a, names) {
     booker_name: b.booker_name, booker_phone: b.booker_phone, emergency_phone: b.emergency_phone, package_name: b.package_name,
     confirmed_at: b.assistant_confirmed_at || null, checkin_at: b.checkin_at || null, checkout_at: b.checkout_at || null,
     done: b.status === 'done', needs_signoff: lead && !!b.shadow_assistant_id && !b.shadow_signoff,
+    tier_requested: b.tier_requested || 'common',
+    phase: b.phase || null, phase_label: b.phase ? PHASE_LABEL[b.phase] : '', phase_times: b.phase_times || {},
+    tracking: lead && ACTIVE_PHASES.includes(b.phase) && b.date === bkkToday(),
   };
 }
 
@@ -201,7 +208,9 @@ async function checkin(ctx) {
   if (!b) return fail(404, 'ไม่พบงานนี้');
   if (b.date !== bkkToday()) return fail(409, 'เช็กอินได้เฉพาะวันงาน');
   if (!b.checkin_at) {
-    await ctx.repo.updateBooking(b.id, { checkin_at: nowIso(), assistant_confirmed_at: b.assistant_confirmed_at || nowIso(), updated_at: nowIso() });
+    const at = nowIso();
+    const phase = canMoveTo(b.phase, 'in_service') ? { phase: 'in_service', phase_times: { ...(b.phase_times || {}), in_service: at } } : {};
+    await ctx.repo.updateBooking(b.id, { checkin_at: at, assistant_confirmed_at: b.assistant_confirmed_at || at, ...phase, updated_at: at });
     await audit(ctx.repo, 'assistant', b.id, 'assistant', `${ctx.assistant.nickname} เช็กอิน (ถึงบ้านลูกค้า)`);
   }
   return json({ ok: true });
@@ -220,7 +229,7 @@ async function checkout(ctx) {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(end)) return fail(400, 'ใส่เวลาส่งกลับถึงบ้านจริง (เช่น 14:30)');
   if (transport < 0 || transport > 5000) return fail(400, 'ค่าเดินทางไม่ถูกต้อง');
   const at = nowIso();
-  await ctx.repo.updateBooking(b.id, { checkout_at: at, checkout_note: note, actual_end: end, transport_reported: transport, updated_at: at });
+  await ctx.repo.updateBooking(b.id, { checkout_at: at, checkout_note: note, actual_end: end, transport_reported: transport, phase: 'done', phase_times: { ...(b.phase_times || {}), done: at }, updated_at: at });
   await audit(ctx.repo, 'assistant', b.id, 'assistant', `${ctx.assistant.nickname} เช็กเอาต์ ส่งกลับถึงบ้าน ${end} ค่าเดินทางที่แจ้ง ${transport} บาท`);
   const s = await loadSettings(ctx.repo, ctx.brand);
   // Money is never changed automatically: the owner checks overtime/transport and presses "เสร็จสิ้น".
@@ -262,7 +271,9 @@ async function signoff(ctx) {
   const note = str(body.note, 500);
   const passed = items.every(Boolean);
   const at = nowIso();
-  await ctx.repo.updateBooking(b.id, { shadow_signoff: { by: ctx.assistant.id, at, items, note, passed }, updated_at: at });
+  // A senior who signs off a trainee earns the mentor bonus on this job (added to their pay for the booking).
+  const mentor = tierOf(ctx.assistant) === 'senior' ? { mentor_bonus: MENTOR_BONUS } : {};
+  await ctx.repo.updateBooking(b.id, { shadow_signoff: { by: ctx.assistant.id, at, items, note, passed }, ...mentor, updated_at: at });
   const t = await ctx.repo.getAssistant(b.shadow_assistant_id);
   const s = await loadSettings(ctx.repo, ctx.brand);
   if (t && t.training_status === 'awaiting_shadow' && passed) {
@@ -275,6 +286,47 @@ async function signoff(ctx) {
     await notifyOwner(ctx, s, `📝 ${t.nickname} ยังไม่ผ่านงานคู่ (${b.code}) ขาด: ${missing.join(' / ')}${note ? `\nรุ่นพี่บอก: ${note}` : ''}\nระบบจะจัดงานคู่ให้อีกครั้งอัตโนมัติ`);
   }
   return json({ ok: true, passed });
+}
+
+// ---------- live location (only during a job, only the lead assistant) ----------
+/** Switch phase: on_the_way → in_service (also checks in) → returning. done comes from check-out. */
+async function phase(ctx) {
+  const b = await leadJob(ctx);
+  if (!b) return fail(404, 'ไม่พบงานนี้');
+  if (b.date !== bkkToday()) return fail(409, 'เริ่มติดตามได้เฉพาะวันงาน');
+  const body = await readJson(ctx.request);
+  const to = String(body.phase || '');
+  if (!canMoveTo(b.phase, to)) return fail(409, 'ขั้นตอนนี้ผ่านไปแล้ว หรือข้ามขั้นไม่ได้');
+  const at = nowIso();
+  const set = { phase: to, phase_times: { ...(b.phase_times || {}), [to]: at }, updated_at: at };
+  if (to === 'in_service' && !b.checkin_at) { set.checkin_at = at; set.assistant_confirmed_at = b.assistant_confirmed_at || at; }
+  const u = await ctx.repo.updateBooking(b.id, set, { expect: { phase: b.phase ?? null } });
+  if (!u) return fail(409, 'สถานะเปลี่ยนแล้ว รีเฟรชหน้า');
+  await audit(ctx.repo, 'assistant', b.id, 'assistant', `${ctx.assistant.nickname}: ${PHASE_LABEL[to]}`);
+  let link = null;
+  if (to === 'on_the_way') {
+    const token = await ensureTrackToken(ctx.repo, u);
+    const s = await loadSettings(ctx.repo, ctx.brand);
+    link = trackLink(siteUrl(ctx, s), token);
+    if (b.line_user_id && !b.track_link_sent_at) {
+      const r = await ctx.line.push(b.line_user_id, `${ctx.assistant.nickname} กำลังเดินทางไปรับแล้วค่ะ (นัด ${b.code})\nดูสถานะและตำแหน่งล่าสุดได้ที่ลิงก์นี้ (ใช้ได้ถึง 12 ชั่วโมงหลังส่งถึงบ้าน):\n${link}`).catch(() => ({ ok: false }));
+      if (r && r.ok) await ctx.repo.updateBooking(b.id, { track_link_sent_at: at });
+    }
+  }
+  const p = validPoint(body);
+  if (p) await addPoint(ctx.repo, u, p, to);
+  return json({ ok: true, phase: to, phase_label: PHASE_LABEL[to] });
+}
+
+async function location(ctx) {
+  const b = await leadJob(ctx);
+  if (!b) return fail(404, 'ไม่พบงานนี้');
+  if (b.date !== bkkToday() || !ACTIVE_PHASES.includes(b.phase)) return fail(409, 'ส่งตำแหน่งได้เฉพาะระหว่างงานเท่านั้น');
+  if ((await hit(ctx.repo, ctx.rateSalt, 'staff-loc', String(b.id), 3600)) > 240) return fail(429, 'ส่งตำแหน่งถี่เกินไป');
+  const p = validPoint(await readJson(ctx.request));
+  if (!p) return fail(400, 'ตำแหน่งไม่ถูกต้อง');
+  const r = await addPoint(ctx.repo, b, p, b.phase);
+  return json({ ok: true, stored: r.stored });
 }
 
 // ---------- job application (public) ----------
@@ -331,6 +383,8 @@ const ROUTES = [
   ['POST', /^\/api\/staff\/jobs\/(\d{1,9})\/checkout$/, checkout],
   ['POST', /^\/api\/staff\/jobs\/(\d{1,9})\/cant-go$/, cantGo],
   ['POST', /^\/api\/staff\/jobs\/(\d{1,9})\/signoff$/, signoff],
+  ['POST', /^\/api\/staff\/jobs\/(\d{1,9})\/phase$/, phase],
+  ['POST', /^\/api\/staff\/jobs\/(\d{1,9})\/location$/, location],
 ];
 
 export async function handleStaff(request, deps) {
@@ -346,7 +400,7 @@ export async function handleStaff(request, deps) {
       if (!(request.headers.get('Content-Type') || '').toLowerCase().startsWith('application/json')) return fail(415, 'ต้องส่งข้อมูลแบบ JSON');
     }
     const ip = clientIp(request);
-    const token = (/^Bearer\s+(\S+)$/.exec(request.headers.get('Authorization') || '') || [])[1];
+    const token = accessToken(request);
     const assistant = await assistantByToken(deps.repo, token);
     if (!assistant) {
       if ((await hit(deps.repo, deps.rateSalt, 'staff-auth', ip, 900)) > 20) return fail(429, 'ลองบ่อยเกินไป รอ 15 นาที');

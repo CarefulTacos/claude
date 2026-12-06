@@ -101,11 +101,17 @@ function updateEstimate() {
   const promo = config.promo_remaining > 0 && config.promo_percent > 0;
   const second = form.second_person.checked;
   const evening = isEveningStart(form.start_time.value);
-  const e = key ? estimate(config, key, { outer, promo, second, evening }) : null;
+  const tier = (form.tier && form.tier.value) || 'common';
+  const e = key ? estimate(config, key, { outer, promo, second, evening, tier }) : null;
+  for (const t of config.tiers || []) {
+    const el = document.querySelector(`#tiers [data-tier="${t.key}"]`);
+    if (el) el.textContent = t.customer_pct ? `+${t.customer_pct}%${key ? ` (${baht(estimate(config, key, { second, tier: t.key }).price)} บาท)` : ''}` : 'ราคาแพ็กเกจ';
+  }
   if (!e) { $('#est-total').textContent = '-'; $('#est-note').textContent = 'เลือกแพ็กเกจเพื่อดูราคา'; return; }
   $('#est-total').textContent = baht(e.total);
   const notes = [];
   if (second) notes.push(`รวมค่าท่านที่ 2 (+${config.second_person_surcharge_percent}%)`);
+  if (e.tier_pct) notes.push(`รวมค่าเลือก${(config.tiers.find((t) => t.key === tier) || {}).label} (+${e.tier_pct}%)`);
   if (outer) notes.push(`รวมค่าเขตชานเมือง ${baht(config.surcharge_customer)} บาท`);
   if (evening) notes.push(`รวมค่าช่วงเย็น ${baht(config.evening_surcharge)} บาท`);
   if (promo) notes.push(`โปรเปิดตัว ลด ${config.promo_percent}% สำหรับ ${config.promo_remaining} ครอบครัวแรกที่เหลือ ถ้าได้สิทธิ์จ่าย ${baht(e.promo_total)} บาท`);
@@ -204,7 +210,7 @@ function showDone(res) {
     ['ปลายทาง', s.destination + (s.stops ? ` (แวะ ${s.stops.split('\n').join(', ')})` : '')],
     ['ผู้สูงอายุ', s.elder_name + (s.second_person ? ' และผู้ร่วมเดินทางอีก 1 ท่าน' : '')],
     ['เขต', s.district],
-    ['แพ็กเกจ', s.package_name],
+    ['แพ็กเกจ', s.package_name + (s.tier_label ? ` · ${s.tier_label}` : '')],
     ['ราคาประมาณ', `${baht(s.estimate)} บาท` + (s.promo_percent ? ` (ถ้าได้สิทธิ์โปรเปิดตัว ลด ${s.promo_percent}%)` : '') + ' ไม่รวมค่ารถและค่าเกินเวลา'],
   ];
   for (const [k, v] of rows) {
@@ -246,6 +252,20 @@ async function init() {
     const pr = Object.assign(document.createElement('span'), { className: 'p', textContent: `${baht(p.price)} บาท` });
     l.append(i, t, pr);
     pk.append(l);
+  }
+  const tiersEl = $('#tiers');
+  const TIER_NOTE = { common: 'ผ่านการเทรนและงานคู่รุ่นพี่', experienced: 'งานจริง 30+ งาน คะแนนรีวิว 4.6 ขึ้นไป', senior: 'งานจริง 120+ งาน คะแนน 4.8+ มีใบรับรองปฐมพยาบาล/BLS เหมาะกับเคสที่ต้องการความมั่นใจสูงสุด' };
+  for (const t of config.tiers || [{ key: 'common', label: 'ผู้ช่วยทั่วไป', customer_pct: 0 }]) {
+    const l = document.createElement('label');
+    const i = Object.assign(document.createElement('input'), { type: 'radio', name: 'tier', value: t.key, checked: t.key === 'common' });
+    const tx = document.createElement('span');
+    const b = document.createElement('b');
+    b.textContent = t.label;
+    tx.append(b, document.createElement('br'), Object.assign(document.createElement('small'), { className: 'muted', textContent: TIER_NOTE[t.key] || '' }));
+    const pr = Object.assign(document.createElement('span'), { className: 'p' });
+    pr.dataset.tier = t.key;
+    l.append(i, tx, pr);
+    tiersEl.append(l);
   }
   $('#date-hint').textContent = `จองล่วงหน้าอย่างน้อย ${config.lead_days} วัน วันที่กดไม่ได้คือคิวเต็มหรือจองไม่ทันแล้ว`;
   viewMonth = config.minDate.slice(0, 7);

@@ -136,6 +136,7 @@ export function validateBooking(input, ctx) {
   if (isMedical(v.purpose)) oneOf('fasting', Object.keys(FASTING), 'เรื่องงดน้ำงดอาหาร');
   else v.fasting = '';
   v.second_person = input.second_person === true || input.second_person === 'on' || input.second_person === '1' || input.second_person === 1;
+  v.tier = ['common', 'experienced', 'senior'].includes(input.tier) ? input.tier : 'common';
   text('errands', 500, { label: 'ธุระอื่น' });
   oneOf('package_key', ctx.packageKeys || [], 'แพ็กเกจ');
   oneOf('transport_mode', Object.keys(TRANSPORT), 'การเดินทาง');

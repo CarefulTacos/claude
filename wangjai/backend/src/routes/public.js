@@ -2,7 +2,7 @@
 // GET/POST /api/apply (job application), /api/staff/* (assistant portal, see staff.js),
 // GET /api/assure/plans, POST /api/assure/interest (Wangjai Assure sign-up interest)
 import QRCode from 'qrcode';
-import { json, fail, readJson, handleError, sameOrigin, clientIp, nowIso, siteOrigin } from '../lib/http.js';
+import { json, fail, readJson, handleError, sameOrigin, clientIp, nowIso, siteOrigin, accessToken } from '../lib/http.js';
 import { loadSettings } from '../lib/settings.js';
 import { hit } from '../lib/ratelimit.js';
 import { requestApproval, holdReasons, isFirstBooking } from '../lib/approvals.js';
@@ -14,6 +14,8 @@ import { handleStaff, apply, applyQuestions } from './staff.js';
 import { notifyOwner } from '../lib/line.js';
 import { validateLead, saveLead } from '../lib/assure.js';
 import { ASSURE_PLANS, assurePrice, ASSURE_ONBOARDING_FEE, ASSURE_DISPATCH_FEE, NOT_EMERGENCY, ASSURE_CONSENT_VERSION } from '../../../web/src/shared/assure-plans.js';
+import { TIERS, TIER_KEYS } from '../../../web/src/shared/tiers.js';
+import { bookingByTrackToken, familyView } from '../lib/tracking.js';
 
 export async function config(ctx) {
   const s = await loadSettings(ctx.repo, ctx.brand);
@@ -29,6 +31,7 @@ export async function config(ctx) {
     promo_percent: s.promo_percent, promo_remaining: s.promo_remaining,
     line_id: s.line_id, confirm_within: s.confirm_within, outer_districts: s.outer_districts,
     lead_days: s.lead_days, consent_version: CONSENT_VERSION,
+    tiers: TIER_KEYS.map((k) => ({ key: k, label: TIERS[k].customer_label, customer_pct: TIERS[k].customer_pct })),
   });
 }
 
@@ -49,7 +52,7 @@ export async function availability(ctx) {
 /** Build a booking row from validated input (shared with the LINE agent). */
 export function bookingRow(v, s, extra = {}) {
   const now = nowIso();
-  const rates = snapshotRates(s, v.package_key);
+  const rates = snapshotRates(s, v.package_key, v.tier);
   return {
     status: 'new',
     booker_name: v.booker_name, booker_phone: v.booker_phone, booker_line: v.booker_line, relationship: v.relationship,
@@ -106,7 +109,7 @@ export async function createBooking(ctx) {
     ok: true, code: b.code,
     summary: {
       date: v.date, date_label: thaiDate(v.date), start_time: v.start_time, purpose: v.purpose_other || v.purpose, destination: v.destination,
-      stops: v.stops, second_person: !!v.second_person,
+      stops: v.stops, second_person: !!v.second_person, tier_label: TIERS[v.tier].customer_label,
       district: v.district, elder_name: v.elder_name, package_name: row.package_name,
       estimate: m.upfront, surcharge: m.surcharge, promo_percent: s.promo_remaining > 0 ? s.promo_percent : 0,
     },
@@ -165,6 +168,18 @@ export async function assureInterest(ctx) {
   return json({ ok: true }, 201);
 }
 
+/** Family tracking page data (/track/). Token in the X-Access-Token header; last position only. */
+export async function track(ctx) {
+  const token = accessToken(ctx.request);
+  const b = await bookingByTrackToken(ctx.repo, token);
+  if (!b) {
+    await hit(ctx.repo, ctx.rateSalt, 'track-auth', clientIp(ctx.request), 900);
+    return fail(404, 'ลิงก์ไม่ถูกต้องหรือหมดอายุแล้ว');
+  }
+  const a = b.assistant_id ? await ctx.repo.getAssistant(b.assistant_id) : null;
+  return json({ ok: true, ...familyView(b, a) }, 200, { 'Cache-Control': 'no-store' });
+}
+
 // ---------- router ----------
 const ROUTES = [
   ['GET', /^\/api\/config$/, config],
@@ -173,6 +188,7 @@ const ROUTES = [
   ['GET', /^\/api\/pay\/(PAY-\d+)$/, payment],
   ['GET', /^\/api\/pay\/(PAY-\d+)\/qr\.png$/, paymentQrPng],
   ['GET', /^\/api\/apply$/, applyQuestions],
+  ['GET', /^\/api\/track$/, track],
   ['POST', /^\/api\/apply$/, apply],
   ['GET', /^\/api\/assure\/plans$/, assurePlans],
   ['POST', /^\/api\/assure\/interest$/, assureInterest],
