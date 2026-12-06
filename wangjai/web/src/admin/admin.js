@@ -319,7 +319,7 @@ function renderBooking(d) {
         <legend>งานและเงิน</legend>
         <div class="grid2">
           <label>ผู้ช่วย <select name="assistant_id"><option value="">— ยังไม่มอบหมาย —</option>
-            ${d.assistants.map((a) => html`<option value="${a.id}" ${a.id === b.assistant_id ? 'selected' : ''}>${a.nickname}${a.status !== 'active' ? ' (ไม่พร้อม)' : ''}${a.busy.length ? ' · มีนัดวันนี้แล้ว ' + a.busy.join(', ') : ''}</option>`)}</select></label>
+            ${d.assistants.map((a) => html`<option value="${a.id}" ${a.id === b.assistant_id ? 'selected' : ''}>${a.nickname} (${a.tier_label || 'ผู้ช่วย'})${a.status !== 'active' ? ' (ไม่พร้อม)' : ''}${a.busy.length ? ' · มีนัดวันนี้แล้ว ' + a.busy.join(', ') : ''}</option>`)}</select></label>
           <label>แพ็กเกจ <select name="package_key">${d.packages.map((p) => opt(p.key, b.package_key, p.name))}</select></label>
           <label>ส่วนลด (%) <input type="number" name="discount_pct" min="0" max="100" step="1" value="${b.discount_pct}"></label>
           <div class="label"><span>โปรเปิดตัว</span>${b.promo_applied ? html`<span class="chip">ใช้โปรแล้ว</span>` : html`<button type="button" class="btn ghost sm" id="promo" ${d.promo.remaining > 0 ? '' : 'disabled'}>ใช้โปรลด ${d.promo.percent}% (เหลือ ${d.promo.remaining})</button>`}</div>
@@ -358,6 +358,13 @@ function renderBooking(d) {
 
     ${b.assistant_id || b.shadow_assistant_id || b.checkin_at ? html`<section class="card"><h2>หน้างาน (จากพอร์ทัลผู้ช่วย)</h2>
       <dl class="facts">
+        <dt>ระดับที่ลูกค้าขอ</dt><dd>${tierChip(d.tracking.tier_requested, d.tracking.tier_requested_label)}${b.tier_pct ? ` (+${b.tier_pct}%)` : ''}</dd>
+        <dt>สถานะเดินทาง</dt><dd>${d.tracking.phase ? d.tracking.phase_label : 'ยังไม่เริ่ม'}${Object.entries(d.tracking.phase_times).map(([k, v]) => ` · ${{ on_the_way: 'ออกเดินทาง', in_service: 'เริ่มดูแล', returning: 'พาไปส่ง', done: 'ถึงบ้าน' }[k] || k} ${fmtTs(v).slice(-5)}`).join('')}</dd>
+        <dt>ลิงก์ติดตามของครอบครัว</dt><dd>${d.tracking.link ? html`<code style="word-break:break-all">${d.tracking.link}</code> <button class="btn ghost sm" type="button" id="track-copy">คัดลอก</button>` : html`<button class="btn ghost sm" type="button" id="track-new">สร้างลิงก์</button>`}
+          <br><span class="small muted">ครอบครัวเห็นสถานะ ชื่อเล่นผู้ช่วย และตำแหน่งล่าสุดเท่านั้น ลิงก์หมดอายุ 12 ชม. หลังส่งถึงบ้าน (ถ้าลูกค้าใช้ LINE ระบบส่งให้เองตอนผู้ช่วยกดเริ่มเดินทาง)</span></dd>
+        ${d.tracking.trail.length ? html`<dt>เส้นทาง (${d.tracking.trail.length} จุด)</dt><dd>${raw(trailSvg(d.tracking.trail))}<br>
+          <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.tracking.last_pos ? d.tracking.last_pos.lat + ',' + d.tracking.last_pos.lng : '')}" target="_blank" rel="noopener noreferrer">ตำแหน่งล่าสุดใน Google Maps</a>
+          <span class="small muted">· เก็บ 30 วันแล้วลบอัตโนมัติ</span></dd>` : ''}
         <dt>ผู้ช่วยยืนยันงาน</dt><dd>${b.assistant_confirmed_at ? fmtTs(b.assistant_confirmed_at) : html`<span style="color:var(--marigold)">ยังไม่ยืนยัน</span>`}</dd>
         ${b.shadow_assistant_id ? html`<dt>ผู้ช่วยใหม่ (งานคู่)</dt><dd>${(d.assistants.find((a) => a.id === b.shadow_assistant_id) || {}).nickname || '#' + b.shadow_assistant_id}${b.shadow_signoff ? ` · รุ่นพี่ประเมิน: ${b.shadow_signoff.passed ? 'ผ่าน' : 'ยังไม่ผ่าน'}${b.shadow_signoff.note ? ' — ' + b.shadow_signoff.note : ''}` : ' · รอรุ่นพี่ประเมิน'}</dd>` : ''}
         <dt>เช็กอิน</dt><dd>${fmtTs(b.checkin_at) || '-'}</dd>
@@ -428,6 +435,10 @@ function renderBooking(d) {
     o.assistant_id = o.assistant_id ? Number(o.assistant_id) : null;
     patch(o);
   });
+  const tn = $('#track-new');
+  if (tn) tn.onclick = guard(async () => { await api(`bookings/${b.id}/track-link`, { method: 'POST', body: {} }); bookingDetail(b.id); });
+  const tc = $('#track-copy');
+  if (tc) tc.onclick = () => copyText(d.tracking.link, tc);
   const promo = $('#promo');
   if (promo) promo.onclick = () => confirmInline(promo, `ใช้สิทธิ์โปรเปิดตัวกับนัดนี้?`, guard(async () => {
     renderBooking(await api(`bookings/${b.id}/promo`, { method: 'POST' }));
@@ -494,6 +505,8 @@ async function calendar(params) {
 const A_STATUS = { active: 'พร้อมรับงาน', paused: 'พัก', left: 'เลิกแล้ว' };
 const T_STATUS = { training: 'กำลังเทรน', awaiting_approval: 'เทรนครบ รออนุมัติ', awaiting_shadow: 'รองานคู่รุ่นพี่', ready: 'ผ่านการเทรน' };
 const WD = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+const TIER_LABEL = { common: 'ผู้ช่วย', experienced: 'ผู้ช่วยชำนาญ', senior: 'ผู้ช่วยอาวุโส' };
+const tierChip = (t, label) => html`<span class="chip tier-${t || 'common'}">${label || TIER_LABEL[t] || TIER_LABEL.common}</span>`;
 async function assistants() {
   const d = await api('assistants');
   const soon = addDays(today(), 30);
@@ -501,7 +514,7 @@ async function assistants() {
     <div class="page-head"><h1>ผู้ช่วย</h1><a class="btn sm" href="#/assistant/new">+ เพิ่มผู้ช่วย</a></div>
     ${listOr(d.assistants, (a) => html`<a class="item" href="#/assistant/${a.id}">
       <span class="when">${A_STATUS[a.status]}</span>
-      <span class="main"><b>${a.nickname}</b> ${a.full_name ? '· ' + a.full_name : ''} ${a.training_status && a.training_status !== 'ready' ? html`<span class="chip new">${T_STATUS[a.training_status] || a.training_status}</span>` : ''} ${a.has_portal ? html`<span class="small muted">· มีลิงก์พอร์ทัล</span>` : ''}<br>
+      <span class="main"><b>${a.nickname}</b> ${a.full_name ? '· ' + a.full_name : ''} ${tierChip(a.tier, a.tier_label)}${a.tier_review_pending ? html` <span class="chip cancelled">รอทบทวนระดับ</span>` : ''} ${a.training_status && a.training_status !== 'ready' ? html`<span class="chip new">${T_STATUS[a.training_status] || a.training_status}</span>` : ''} ${a.has_portal ? html`<span class="small muted">· มีลิงก์พอร์ทัล</span>` : ''}<br>
         <span class="small muted">${a.phone || '-'} · เขต${a.district || '-'} · ว่าง ${String(a.weekdays || '').split(',').filter(Boolean).map((x) => WD[x]).join(' ')}</span></span>
       <span class="side-info small">${a.jobs} งาน
         ${a.insurance_expiry ? html`<span style="${a.insurance_expiry <= soon ? 'color:var(--danger)' : ''}">ประกันถึง ${thDate(a.insurance_expiry, false)}</span>` : html`<span style="color:var(--danger)">ไม่มีข้อมูลประกัน</span>`}
@@ -534,6 +547,12 @@ async function assistantForm(id) {
       </div>
       <div class="label"><span>วันที่รับงานได้</span><div class="weekday-checks">${WD.map((n, i) => html`<label class="check"><input type="checkbox" name="wd${i}" ${wd.includes(String(i)) ? 'checked' : ''}> ${n}</label>`)}</div></div>
       <label class="check"><input type="checkbox" name="background_checked" ${a.background_checked ? 'checked' : ''}> ตรวจประวัติอาชญากรรมแล้ว</label>
+      <div class="grid2">
+        <label>ทบทวนบทเรียนล่าสุด <span class="hint">ใช้กับเกณฑ์ผู้ช่วยชำนาญ (ภายใน 1 ปี)</span><input type="date" name="refresher_date" value="${a.refresher_date || ''}"></label>
+        <label>ใบรับรองปฐมพยาบาล/BLS <span class="hint">BLS (Basic Life Support: การช่วยชีวิตขั้นพื้นฐาน) ชื่อหลักสูตร/สถาบัน</span><input type="text" name="cert_name" maxlength="120" value="${a.cert_name || ''}"></label>
+        <label>ใบรับรองหมดอายุ <input type="date" name="cert_expiry" value="${a.cert_expiry || ''}"></label>
+        <label class="check" style="align-self:end"><input type="checkbox" name="cert_verified" ${a.cert_verified ? 'checked' : ''}> ฉันเห็นใบรับรองตัวจริงแล้ว</label>
+      </div>
       <label>บันทึก <textarea name="notes">${a.notes}</textarea></label>
     </fieldset>
     <div class="savebar"><button class="btn" type="submit">บันทึก</button>${id !== 'new' ? html`<button class="btn ghost" type="button" id="del">ลบ</button>` : ''}</div></form>
@@ -541,7 +560,9 @@ async function assistantForm(id) {
       <p class="small muted">ลิงก์ส่วนตัวสำหรับเรียน ทำแบบทดสอบ ดูงาน และเช็กอิน/เช็กเอาต์ ${a.has_portal ? html`· มีลิงก์ที่ใช้ได้ถึง ${thDate(String(a.portal_token_expires).slice(0, 10), false)}` : '· ยังไม่มีลิงก์'}
         ระบบแสดงลิงก์ครั้งเดียว ส่งให้ผู้ช่วยทาง LINE ส่วนตัว · สร้างใหม่ = ลิงก์เก่าใช้ไม่ได้ทันที</p>
       <div class="row"><button class="btn sm" type="button" id="portal-new">${a.has_portal ? 'สร้างลิงก์ใหม่' : 'สร้างลิงก์'}</button>${a.has_portal ? html`<button class="btn ghost sm" type="button" id="portal-off">ปิดลิงก์</button>` : ''}</div>
-      <div id="portal-link"></div></section>` : ''}`);
+      <div id="portal-link"></div></section>
+    <section class="card stack" style="margin-top:16px" id="tier-box"><p class="muted small">กำลังโหลดระดับ…</p></section>` : ''}`);
+  if (id !== 'new') tierBox(id, a).catch((e) => { $('#tier-box').textContent = e.message; });
   const pn = $('#portal-new');
   if (pn) pn.onclick = guard(async () => {
     const r = await api(`assistants/${id}/portal-link`, { method: 'POST', body: {} });
@@ -570,6 +591,64 @@ async function assistantForm(id) {
     toast('ลบแล้ว');
     location.hash = '#/assistants';
   }, 'ลบ');
+}
+
+/** Tier panel on the assistant page: progress, owner buttons (promote/demote/keep), incidents, history. */
+async function tierBox(id, a) {
+  const d = await api(`assistants/${id}/tier`);
+  const p = d.progress;
+  const order = ['common', 'experienced', 'senior'];
+  const i = order.indexOf(p.tier);
+  const box = $('#tier-box');
+  box.innerHTML = html`<div class="row" style="justify-content:space-between"><h2>ระดับผู้ช่วย</h2>${tierChip(p.tier, p.label)}</div>
+    <p class="small muted">งานที่จบ ${p.stats.jobs} · คะแนนเฉลี่ย ${p.stats.rating ?? '-'} (${p.stats.ratings} รีวิว) · ค่าแรง +${p.pay_pct}% · ระบบตรวจเกณฑ์ทุกคืน 01:40 แล้วส่งให้คุณอนุมัติ ไม่เลื่อนเอง</p>
+    ${p.review_pending ? html`<p class="note">ระดับถูกลดอัตโนมัติหลังเหตุด้านความปลอดภัย ทบทวนแล้วกด "คงระดับนี้" หรือเปลี่ยนสถานะเป็น "พัก"</p>` : ''}
+    ${p.next ? html`<h3>เกณฑ์${p.next.label}</h3><ul class="small">${p.next.checks.map((c) => html`<li>${c.ok ? '✓' : '○'} ${c.label}${c.have != null && typeof c.have !== 'boolean' ? ` (ตอนนี้ ${c.have})` : ''}</li>`)}</ul>` : ''}
+    <div class="row">
+      ${i < 2 ? html`<button class="btn sm" type="button" data-tier="${order[i + 1]}">เลื่อนเป็น${TIER_LABEL[order[i + 1]]}</button>` : ''}
+      ${i > 0 ? html`<button class="btn ghost sm" type="button" data-tier="${order[i - 1]}">ลดเป็น${TIER_LABEL[order[i - 1]]}</button>` : ''}
+      ${p.review_pending ? html`<button class="btn ghost sm" type="button" data-tier="${p.tier}">คงระดับนี้</button>` : ''}
+    </div>
+    <details><summary>บันทึกเหตุด้านความปลอดภัย (ยืนยันแล้ว)</summary>
+      <form class="stack" id="inc-form"><p class="small muted">ใช้เมื่อคุณตรวจสอบแล้วว่าข้อร้องเรียนเรื่องความปลอดภัยเป็นจริง ระบบจะลดระดับลง 1 ขั้นทันทีและรอคุณทบทวน</p>
+        <label>เกิดอะไรขึ้น <textarea name="note" maxlength="1000" required style="min-height:70px"></textarea></label>
+        <label>รหัสนัด (ตัวเลข ไม่บังคับ) <input type="number" name="booking_id" min="1" step="1"></label>
+        <div class="row"><button class="btn danger sm" type="submit">บันทึกเหตุ</button></div></form></details>
+    ${d.incidents.length ? html`<h3>เหตุที่บันทึกไว้</h3><ul class="small">${d.incidents.map((x) => html`<li>${fmtTs(x.at)} · ${x.note}</li>`)}</ul>` : ''}
+    ${d.history.length ? html`<h3>ประวัติระดับ</h3><ul class="small">${d.history.map((h) => html`<li>${fmtTs(h.at)} · ${TIER_LABEL[h.from]} → ${TIER_LABEL[h.to]}${h.reason ? ` · ${h.reason}` : ''}</li>`)}</ul>` : ''}`.s;
+  for (const b of box.querySelectorAll('[data-tier]')) b.onclick = guard(async () => {
+    const to = b.dataset.tier;
+    let reason = '';
+    if (to !== p.tier) { reason = prompt(`เหตุผลที่${order.indexOf(to) > i ? 'เลื่อน' : 'ลด'}ระดับ (เก็บในประวัติ)`) || ''; if (!reason.trim()) return; }
+    await api(`assistants/${id}/tier`, { method: 'POST', body: { tier: to, reason } });
+    toast('บันทึกระดับแล้ว');
+    assistantForm(id);
+  });
+  $('#inc-form').addEventListener('submit', guard(async (ev) => {
+    ev.preventDefault();
+    const o = formData(ev.target);
+    await api(`assistants/${id}/incident`, { method: 'POST', body: { note: o.note, booking_id: o.booking_id || null } });
+    toast('บันทึกเหตุแล้ว');
+    assistantForm(id);
+  }));
+  void a;
+}
+
+/** Trail of one job as an SVG line (owner only). North up, scaled to fit; the last point is the big dot. */
+function trailSvg(pts) {
+  if (!pts.length) return '';
+  const lat0 = pts[0].lat * Math.PI / 180;
+  const xs = pts.map((p) => p.lng * Math.cos(lat0)), ys = pts.map((p) => -p.lat);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const span = Math.max(x1 - x0, y1 - y0, 0.002);
+  const W = 320, pad = 14;
+  const X = (x) => pad + ((x - x0) / span) * (W - pad * 2), Y = (y) => pad + ((y - y0) / span) * (W - pad * 2);
+  const line = pts.map((_, i) => `${X(xs[i]).toFixed(1)},${Y(ys[i]).toFixed(1)}`).join(' ');
+  const last = pts.length - 1;
+  return `<svg class="trail" viewBox="0 0 ${W} ${W}" role="img" aria-label="เส้นทางของผู้ช่วย ${pts.length} จุด"><rect width="${W}" height="${W}" rx="12" fill="var(--jade-soft)"/>`
+    + `<polyline points="${line}" fill="none" stroke="var(--jade)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`
+    + `<circle cx="${X(xs[0]).toFixed(1)}" cy="${Y(ys[0]).toFixed(1)}" r="5" fill="var(--surface)" stroke="var(--jade)" stroke-width="2"/>`
+    + `<circle cx="${X(xs[last]).toFixed(1)}" cy="${Y(ys[last]).toFixed(1)}" r="8" fill="var(--jade)" stroke="var(--surface)" stroke-width="3"/></svg>`;
 }
 
 // ---------- payouts ----------

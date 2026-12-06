@@ -1,6 +1,7 @@
 // Pricing and cancellation rules (brand-neutral).
 // One module, imported by the booking page, the backend (Lambda) and the unit tests.
 // Pure functions only: no DOM, no database, no clock unless passed in.
+import { TIERS, tierKey } from './tiers.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   packages: [
@@ -40,10 +41,13 @@ export function findPackage(settings, key) {
 
 /** Rates copied onto a booking when it is created or its package changes,
  *  so later price edits in settings do not rewrite old bookings. */
-export function snapshotRates(settings, packageKey) {
+export function snapshotRates(settings, packageKey, tier = 'common') {
   const p = findPackage(settings, packageKey);
   if (!p) throw new Error('unknown package ' + packageKey);
+  const t = tierKey(tier);
   return {
+    tier_requested: t,
+    tier_pct: TIERS[t].customer_pct,
     package_key: p.key,
     package_name: p.name,
     package_price: int(p.price),
@@ -58,13 +62,18 @@ export function snapshotRates(settings, packageKey) {
   };
 }
 
-/** Package price and assistant base pay, including the second-person uplift. */
+/** Package price and assistant base pay, including the second-person uplift, the tier the family asked
+ *  for (tier_pct, on the price) and the tier of the assistant who went (assistant_pay_pct, on the pay),
+ *  plus the mentor bonus of a senior who signed off a trainee on this job. */
 export function basePrices(b) {
   const pct = b.second_person ? Math.max(0, int(b.second_person_pct)) : 0;
+  const tierPct = clamp(int(b.tier_pct), 0, 100);
+  const payPct = clamp(int(b.assistant_pay_pct), 0, 100);
   return {
-    service: Math.round((int(b.package_price) * (100 + pct)) / 100),
-    base_pay: Math.round((int(b.package_pay) * (100 + pct)) / 100),
+    service: Math.round((int(b.package_price) * (100 + pct) * (100 + tierPct)) / 10000),
+    base_pay: Math.round((int(b.package_pay) * (100 + pct) * (100 + payPct)) / 10000) + Math.max(0, int(b.mentor_bonus)),
     second_person_pct: pct,
+    tier_pct: tierPct,
   };
 }
 
@@ -147,12 +156,13 @@ export function ledger(b) {
 }
 
 /** Public estimate shown on the booking page. */
-export function estimate(settings, packageKey, { outer = false, promo = false, second = false, evening = false } = {}) {
+export function estimate(settings, packageKey, { outer = false, promo = false, second = false, evening = false, tier = 'common' } = {}) {
   const p = findPackage(settings, packageKey);
   if (!p) return null;
   const pct = second ? int(settings.second_person_surcharge_percent) : 0;
-  const price = Math.round((int(p.price) * (100 + pct)) / 100);
+  const tierPct = TIERS[tierKey(tier)].customer_pct;
+  const price = Math.round((int(p.price) * (100 + pct) * (100 + tierPct)) / 10000);
   const surcharge = (outer ? int(settings.surcharge_customer) : 0) + (evening ? int(settings.evening_surcharge) : 0);
   const promoPrice = Math.round((price * (100 - (Number(settings.promo_percent) || 0))) / 100);
-  return { price, surcharge, total: price + surcharge, promo_total: promo ? promoPrice + surcharge : null };
+  return { price, surcharge, tier_pct: tierPct, total: price + surcharge, promo_total: promo ? promoPrice + surcharge : null };
 }

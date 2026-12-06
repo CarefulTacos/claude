@@ -70,3 +70,12 @@ export function handleError(err) {
   console.error(err && err.stack ? err.stack : err);
   return fail(500, 'ระบบขัดข้อง กรุณาลองใหม่อีกครั้ง');
 }
+
+/** Token of the staff portal / family tracking page. The pages send X-Access-Token (CloudFront forwards it
+ *  through the API origin request policy; it would drop Authorization with caching disabled). Authorization:
+ *  Bearer is accepted too (tests, direct calls). */
+export function accessToken(request) {
+  const x = request.headers.get('X-Access-Token');
+  if (x) return x.trim();
+  return (/^Bearer\s+(\S+)$/.exec(request.headers.get('Authorization') || '') || [])[1];
+}

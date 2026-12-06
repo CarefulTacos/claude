@@ -5,6 +5,9 @@ import { autoAssign, sendConfirmation } from '../lib/ops.js';
 import { closePendingApprovals } from '../lib/approvals.js';
 import { snapshotRates, computeMoney, cancellation, basePrices } from '../../../web/src/shared/pricing.js';
 import { DISTRICTS, PURPOSES, FASTING, isYmd, isTime } from '../../../web/src/shared/booking-rules.js';
+import { TIERS, tierOf, tierRank, tierLabel } from '../../../web/src/shared/tiers.js';
+import { trail, trackLink, ensureTrackToken, PHASE_LABEL } from '../lib/tracking.js';
+import { siteUrl } from '../lib/ops.js';
 
 /** Bookings joined with the assistant nickname (what the old SQL LEFT JOIN returned). */
 export async function withAssistantNames(repo, list) {
@@ -47,12 +50,12 @@ async function sameDayActive(repo, b) {
   return (await repo.listBookings({ from: b.date, to: b.date })).filter((x) => x.id !== b.id && x.status !== 'cancelled');
 }
 
-export async function get({ repo, brand, params }) {
+export async function get({ repo, brand, params, siteUrl: site, origin }) {
   const b = await loadBooking(repo, params.id);
   const settings = await loadSettings(repo, brand);
   const all = await repo.listAssistants();
   const a = b.assistant_id ? all.find((x) => x.id === b.assistant_id) : null;
-  const assistant = a ? { id: a.id, nickname: a.nickname, full_name: a.full_name, phone: a.phone, weekdays: a.weekdays, status: a.status } : null;
+  const assistant = a ? { id: a.id, nickname: a.nickname, full_name: a.full_name, phone: a.phone, weekdays: a.weekdays, status: a.status, tier: tierOf(a), tier_label: tierLabel(a.tier) } : null;
   const [sameDay, auditRows, payments, approvals] = await Promise.all([sameDayActive(repo, b), repo.listAudit(b.id, 50), repo.listPaymentsForBooking(b.id), repo.listApprovals({ bookingId: b.id })]);
   const conflicts = b.assistant_id ? sameDay.filter((x) => x.assistant_id === b.assistant_id).map(({ id, code, start_time, destination }) => ({ id, code, start_time, destination })) : [];
   const warnings = [];
@@ -60,16 +63,25 @@ export async function get({ repo, brand, params }) {
     const wd = new Date(b.date + 'T00:00:00Z').getUTCDay();
     if (assistant.status !== 'active') warnings.push(`ผู้ช่วย ${assistant.nickname} ไม่อยู่ในสถานะพร้อมรับงาน`);
     if (!String(assistant.weekdays || '').split(',').includes(String(wd))) warnings.push(`ผู้ช่วย ${assistant.nickname} ไม่ได้ระบุว่าว่างวันนี้ของสัปดาห์`);
+    if (tierRank(assistant.tier) < tierRank(b.tier_requested)) warnings.push(`ลูกค้าขอ${tierLabel(b.tier_requested)} แต่ ${assistant.nickname} เป็น${assistant.tier_label}`);
   }
   for (const c of conflicts) warnings.push(`ผู้ช่วยคนนี้มีนัด ${c.code} วันเดียวกันแล้ว (${c.start_time} ${c.destination})`);
   const busy = {};
   for (const r of sameDay) if (r.assistant_id) (busy[r.assistant_id] ||= []).push(r.code);
   const assistants = all.filter((x) => x.status !== 'left' || x.id === b.assistant_id).sort((x, y) => x.nickname.localeCompare(y.nickname, 'th'))
-    .map(({ id, nickname, status, weekdays }) => ({ id, nickname, status, weekdays, busy: busy[id] || [] }));
+    .map(({ id, nickname, status, weekdays, tier }) => ({ id, nickname, status, weekdays, tier: tierOf({ tier }), tier_label: tierLabel(tier), busy: busy[id] || [] }));
+  const settingsUrl = siteUrl({ siteUrl: site }, settings) || origin;
+  const tracking = {
+    tier_requested: b.tier_requested || 'common', tier_requested_label: tierLabel(b.tier_requested),
+    phase: b.phase || null, phase_label: b.phase ? PHASE_LABEL[b.phase] : '', phase_times: b.phase_times || {},
+    last_pos: b.last_pos || null, trail: await trail(repo, b.id),
+    link: b.track_token ? trackLink(settingsUrl, b.track_token) : null,
+  };
   return json({
     ok: true,
     booking: withMoney(b),
     assistant,
+    tracking,
     assistants,
     conflicts, warnings,
     audit: auditRows,
@@ -151,14 +163,15 @@ export async function patch(ctx) {
       if (!Number.isInteger(aid)) throw new HttpError(400, 'assistant_id ไม่ถูกต้อง');
       const a = await repo.getAssistant(aid);
       if (!a) throw new HttpError(400, 'ไม่พบผู้ช่วย');
-      if (aid !== (b.assistant_id ?? null)) notes.push(`มอบหมายผู้ช่วย: ${a.nickname}`);
-    } else if (b.assistant_id) notes.push('ยกเลิกการมอบหมายผู้ช่วย');
+      if (aid !== (b.assistant_id ?? null)) notes.push(`มอบหมายผู้ช่วย: ${a.nickname} (${tierLabel(a.tier)})`);
+      if (aid !== (b.assistant_id ?? null)) set.assistant_pay_pct = TIERS[tierOf(a)].pay_pct; // pay follows the tier of who goes
+    } else if (b.assistant_id) { notes.push('ยกเลิกการมอบหมายผู้ช่วย'); set.assistant_pay_pct = 0; }
     if (aid !== (b.assistant_id ?? null)) set.assistant_id = aid;
   }
 
   if (body.package_key !== undefined && body.package_key !== b.package_key) {
     let rates;
-    try { rates = snapshotRates(settings, String(body.package_key)); } catch { throw new HttpError(400, 'ไม่พบแพ็กเกจ'); }
+    try { rates = snapshotRates(settings, String(body.package_key), b.tier_requested); } catch { throw new HttpError(400, 'ไม่พบแพ็กเกจ'); }
     Object.assign(set, rates);
     notes.push(`เปลี่ยนแพ็กเกจเป็น ${rates.package_name}`);
   }
@@ -235,4 +248,14 @@ export async function applyPromo(ctx) {
   await saveSettings(repo, s, brand);
   await audit(repo, 'admin', b.id, 'promo', `ใช้โปรเปิดตัว ลด ${s.promo_percent}% (เหลือ ${s.promo_remaining} สิทธิ์)`);
   return get(ctx);
+}
+
+/** Family tracking link for a booking (made on demand; the assistant's "on the way" also makes and sends it). */
+export async function trackLinkFor(ctx) {
+  const b = await loadBooking(ctx.repo, ctx.params.id);
+  if (b.status === 'cancelled') return fail(409, 'นัดนี้ถูกยกเลิกแล้ว');
+  const token = await ensureTrackToken(ctx.repo, b);
+  const settings = await loadSettings(ctx.repo, ctx.brand);
+  await audit(ctx.repo, 'admin', b.id, 'tracking', 'สร้างลิงก์ติดตามสำหรับครอบครัว');
+  return json({ ok: true, link: trackLink(siteUrl(ctx, settings) || ctx.origin, token) });
 }

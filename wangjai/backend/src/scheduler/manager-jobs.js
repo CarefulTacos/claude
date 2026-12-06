@@ -26,7 +26,7 @@ export const ROLE_TH = {
   recruiter: 'ผู้คัดกรองผู้สมัคร', bookkeeper: 'ผู้ช่วยบัญชี', marketer: 'ผู้ช่วยการตลาด', manager: 'ผู้จัดการ',
 };
 const WATCHED_JOBS = ['reminders', 'payment-expiry', 'post-visit', 'digest', 'followups', 'approvals', 'owner-brief', 'audit', 'analytics-export',
-  'coordinate', 'family-report', 'screen-applicant', 'payroll', 'marketing'];
+  'coordinate', 'family-report', 'screen-applicant', 'payroll', 'marketing', 'tiers'];
 const MIN_CALLS = 5, BROKEN = 0.6;
 
 /** Per-role totals from the per-kind counters. */

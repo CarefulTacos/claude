@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>ติดตามผู้ช่วย · {{BRAND_TH}}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="/assets/app.css">
+<style>
+main{padding-block:24px 56px;display:grid;gap:16px;max-width:560px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.steps li{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;padding:10px 0;position:relative}
+.steps li::before{content:"";position:absolute;left:13px;top:-10px;height:20px;width:2px;background:var(--line)}
+.steps li:first-child::before{display:none}
+.steps .dot{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);background:var(--surface);display:grid;place-items:center;font-size:.85rem;color:var(--muted)}
+.steps li.done .dot{background:var(--jade);border-color:var(--jade);color:var(--on-jade)}
+.steps li.now .dot{border-color:var(--jade);color:var(--jade);box-shadow:0 0 0 4px var(--jade-soft)}
+.steps li.now b{color:var(--jade)}
+.steps .t{font-family:var(--f-mono);color:var(--muted);font-size:.9rem}
+.where{display:grid;gap:8px;padding:16px;border-radius:var(--r);background:var(--jade-soft);border:1px solid var(--line)}
+.code{font-family:var(--f-mono);color:var(--jade)}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="wrap"><a class="brand" href="/">{{BRAND_TH}}</a></div></header>
+<main class="wrap" id="app" aria-live="polite">
+  <p class="muted">กำลังโหลด…</p>
+</main>
+<script type="module" src="/assets/track.js"></script>
+</body>
+</html>

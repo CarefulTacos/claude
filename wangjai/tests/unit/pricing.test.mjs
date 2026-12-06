@@ -84,8 +84,8 @@ test('ledger by status', () => {
 });
 
 test('public estimate with outer district and promo', () => {
-  assert.deepEqual(estimate(DEFAULT_SETTINGS, 'half', { outer: true, promo: true }), { price: 1490, surcharge: 200, total: 1690, promo_total: 1243 });
-  assert.deepEqual(estimate(DEFAULT_SETTINGS, 'half', { second: true, evening: true }), { price: 1937, surcharge: 200, total: 2137, promo_total: null });
+  assert.deepEqual(estimate(DEFAULT_SETTINGS, 'half', { outer: true, promo: true }), { price: 1490, surcharge: 200, tier_pct: 0, total: 1690, promo_total: 1243 });
+  assert.deepEqual(estimate(DEFAULT_SETTINGS, 'half', { second: true, evening: true }), { price: 1937, surcharge: 200, tier_pct: 0, total: 2137, promo_total: null });
   assert.equal(estimate(DEFAULT_SETTINGS, 'x'), null);
 });
 

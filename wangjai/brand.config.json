@@ -6,5 +6,21 @@
   "website": "wangjai.example",
   "ownerPhone": "[เบอร์เจ้าของ]",
   "bookingPrefix": "WJ",
-  "region": "ap-southeast-7"
+  "region": "ap-southeast-7",
+  "tiers": {
+    "_note": "ผู้ช่วย 3 ระดับ: customer_pct = ลูกค้าจ่ายเพิ่มจากราคาแพ็กเกจเมื่อขอระดับนี้, pay_pct = ผู้ช่วยระดับนี้ได้ค่าแรงเพิ่ม (โค้ดใช้ค่าใน web/src/shared/tiers.js มีเทสต์ตรวจว่าตรงกัน)",
+    "common": {
+      "customer_pct": 0,
+      "pay_pct": 0
+    },
+    "experienced": {
+      "customer_pct": 10,
+      "pay_pct": 15
+    },
+    "senior": {
+      "customer_pct": 20,
+      "pay_pct": 30
+    },
+    "mentor_bonus": 200
+  }
 }
