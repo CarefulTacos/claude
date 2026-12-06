@@ -308,6 +308,7 @@ export class MainStack extends Stack {
     schedule('Coordinate', 'rate(15 minutes)', 'coordinate');           // unconfirmed (20:00) / late check-in alerts, family report catch-up
     schedule('Payroll', 'cron(0 8 ? * MON *)', 'payroll');              // last week's assistant pay summary
     schedule('MarketingDrafts', 'cron(0 10 ? * THU *)', 'marketing');   // 3 draft posts for the owner
+    schedule('AnalystWeekly', 'cron(0 9 ? * WED *)', 'analyst');       // market-opportunity report (only if the owner turned it on)
     schedule('ManagerCheck', 'rate(1 hour)', 'manager-check');          // may pause a broken agent, alerts once a day
     schedule('ManagerReport', 'cron(10 7 * * ? *)', 'manager');         // morning report on every agent and job
 

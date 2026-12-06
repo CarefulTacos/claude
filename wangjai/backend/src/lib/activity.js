@@ -26,6 +26,8 @@ export const CHARACTERS = [
     does: ['อ่านสลิปใน LINE (ที่กรุงเทพฯ ไม่เก็บรูป)', 'วันจันทร์สรุปค่าผู้ช่วย'], cannot: ['เปลี่ยนสถานะเงิน (เจ้าของกดยืนยัน)', 'ใช้ตัวเลขที่โค้ดไม่ได้คำนวณ'] },
   { role: 'marketer', name: 'ป๊อป', title: 'ผู้ช่วยการตลาด', zone: 'back', flag: 'agents_marketer_enabled',
     does: ['วันพฤหัสร่างโพสต์ 3 แบบตามฤดูกาล'], cannot: ['โพสต์เอง', 'ใช้รีวิว ชื่อ หรือรูปลูกค้า'] },
+  { role: 'analyst', name: 'ดาว', title: 'นักวิเคราะห์โอกาสตลาด', zone: 'back', flag: 'agents_analyst_enabled',
+    does: ['วันพุธอ่านตัวเลขภาพรวม (ไม่มีชื่อ/เบอร์) เสนอโอกาส ความเสี่ยง และการทดลอง'], cannot: ['ใช้ตัวเลขที่ไม่มีในข้อมูล (โค้ดติดธง)', 'ทำอะไรเอง (เจ้าของกดส่งโจทย์ให้ป๊อปเอง)'] },
   { role: 'manager', name: 'คุณเมฆ', title: 'ผู้จัดการทีม', zone: 'manager', flag: 'agents_manager_enabled',
     does: ['เดินตรวจทีมทุกชั่วโมง', 'พักตัวที่ล่มเกินเกณฑ์ และแจ้งเจ้าของ', '07:10 สรุปเมื่อวาน'], cannot: ['พักภูมิ ใบเตย ครูแป้ง', 'อนุมัติ จ่ายเงิน จอง จ้างคน หรือแก้กฎ'] },
 ];
@@ -37,7 +39,7 @@ export const TASK_LABEL = {
   'owner_brief.brief': 'เขียนความเห็นบนการ์ดอนุมัติ', 'auditor.audit': 'อ่านแชตย้อนหลัง',
   'trainer.roleplay': 'ฝึกคุยกับผู้ช่วยใหม่', 'trainer.ask': 'ตอบคำถามผู้ช่วยใหม่',
   'coordinator.family_report': 'เรียบเรียงรายงานถึงครอบครัว', 'recruiter.screen': 'อ่านใบสมัคร',
-  'bookkeeper.slip': 'อ่านสลิปโอนเงิน', 'bookkeeper.payroll': 'สรุปค่าผู้ช่วย', 'marketer.posts': 'ร่างโพสต์',
+  'bookkeeper.slip': 'อ่านสลิปโอนเงิน', 'bookkeeper.payroll': 'สรุปค่าผู้ช่วย', 'marketer.posts': 'ร่างโพสต์', 'analyst.report': 'วิเคราะห์โอกาสตลาด',
   'manager.report': 'เขียนรายงานเช้า', 'manager.check': 'เดินตรวจทีม', 'manager.pause': 'พักสมาชิกที่ล่ม',
 };
 export const OUTCOME_LABEL = { ok: 'เรียบร้อย', held: 'ส่งให้เจ้าของดู', blocked: 'ไม่ให้ผ่าน', failed: 'ทำไม่สำเร็จ', error: 'ระบบล่ม' };

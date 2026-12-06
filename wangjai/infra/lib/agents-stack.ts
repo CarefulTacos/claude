@@ -24,13 +24,13 @@ import { Brand, ROOT, bedrockModelArns } from './config.js';
 import { nodeFn, lineAgentGuardrail, agentNames } from './shared.js';
 import { GATEWAY_TARGETS, gatewaySchema } from '../../backend/src/agentcore/gateway-tools.js';
 
-export const AGENT_ROLES = ['concierge', 'reviewer', 'owner_brief', 'auditor', 'trainer', 'coordinator', 'recruiter', 'bookkeeper', 'marketer', 'manager'] as const;
+export const AGENT_ROLES = ['concierge', 'reviewer', 'owner_brief', 'auditor', 'trainer', 'coordinator', 'recruiter', 'bookkeeper', 'marketer', 'manager', 'analyst'] as const;
 type Role = typeof AGENT_ROLES[number];
 type Target = keyof typeof GATEWAY_TARGETS;
 // Back-office agents get no gateway: code hands them exactly the facts they need (no tools, no data access).
 const TARGET_OF: Record<Role, Target | null> = {
   concierge: 'concierge-tools', reviewer: 'reviewer-tools', owner_brief: 'brief-tools', auditor: null,
-  trainer: null, coordinator: null, recruiter: null, bookkeeper: null, marketer: null, manager: null,
+  trainer: null, coordinator: null, recruiter: null, bookkeeper: null, marketer: null, manager: null, analyst: null,
 };
 
 export interface AgentsStackProps extends StackProps {

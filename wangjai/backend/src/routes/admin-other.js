@@ -6,7 +6,7 @@ import { STATUS, audit, withMoney, purposeLabel } from '../lib/bookings.js';
 import { withAssistantNames } from './admin-bookings.js';
 import { decideApproval, APPROVAL_STATUS, APPROVAL_TYPES } from '../lib/approvals.js';
 import { toCsv, csvResponse } from '../lib/csv.js';
-import { issuePortalToken, revokePortalToken, portalLink, TRAINING_STATUS } from '../lib/staff.js';
+import { issuePortalToken, revokePortalToken, portalLink, TRAINING_STATUS, queueJob } from '../lib/staff.js';
 import { ledger, computeMoney, cancellationFor } from '../../../web/src/shared/pricing.js';
 import { bkkToday, addDays, isYmd, isTime, normalizePhone, PURPOSES } from '../../../web/src/shared/booking-rules.js';
 import { CHARACTERS, TASK_LABEL, OUTCOME_LABEL, BUSY_STALE_MS, listActivity } from '../lib/activity.js';
@@ -474,4 +474,37 @@ export async function team({ repo, brand, url }) {
     };
   });
   return json({ ok: true, date, today, characters, activities, tasks: TASK_LABEL, outcomes: OUTCOME_LABEL });
+}
+
+// ---------- market-opportunity analyst (#/insights) ----------
+/** GET insights: past reports, newest first (kept 400 days). */
+export async function insights({ repo, brand }) {
+  const s = await loadSettings(repo, brand);
+  const list = (await repo.listRecords('insight')).map(({ version, ...x }) => x).sort((a, b) => b.id.localeCompare(a.id)).slice(0, 26);
+  return json({ ok: true, enabled: s.agents_analyst_enabled === true, reports: list });
+}
+/** POST insights/run: ask the analyst now (only when the owner has turned it on). */
+export async function runInsights(ctx) {
+  const s = await loadSettings(ctx.repo, ctx.brand);
+  if (s.agents_analyst_enabled !== true) return fail(409, 'เปิด "นักวิเคราะห์โอกาสตลาด" ในหน้าตั้งค่าก่อน');
+  const r = await queueJob(ctx, 'analyst', {});
+  await audit(ctx.repo, 'admin', null, 'analyst', 'สั่งให้นักวิเคราะห์ทำรายงานโอกาสตลาด');
+  return json({ ok: true, queued: true, result: r && r.saved ? { saved: r.saved } : null });
+}
+/** POST insights/:ins/brief {index}: the owner turns one suggestion into a brief for the marketer (drafts come to the owner's LINE). */
+export async function briefFromInsight(ctx) {
+  const body = await readJson(ctx.request);
+  const rec = await ctx.repo.getRecord('insight', ctx.params.ins);
+  if (!rec) return fail(404, 'ไม่พบรายงาน');
+  const i = Number(body.index);
+  const o = Number.isInteger(i) ? (rec.opportunities || [])[i] : null;
+  if (!o) return fail(400, 'เลือกข้อเสนอที่จะส่งให้ผู้ช่วยการตลาด');
+  if (o.flagged) return fail(409, 'ข้อนี้มีตัวเลขที่ไม่มีในข้อมูล ส่งเป็นโจทย์ไม่ได้');
+  const s = await loadSettings(ctx.repo, ctx.brand);
+  if (s.agents_marketer_enabled === false) return fail(409, 'ผู้ช่วยการตลาดปิดอยู่');
+  const opportunities = rec.opportunities.map((x, k) => (k === i ? { ...x, brief_sent_at: nowIso() } : x));
+  await ctx.repo.putRecord('insight', rec.id, { ...rec, opportunities }, { ttlDays: 400 });
+  await queueJob(ctx, 'marketing', { brief: { title: o.title, segment: o.segment, action: o.suggested_action } });
+  await audit(ctx.repo, 'admin', null, 'analyst', `ส่งโจทย์ "${o.title}" ให้ผู้ช่วยการตลาด`);
+  return json({ ok: true });
 }

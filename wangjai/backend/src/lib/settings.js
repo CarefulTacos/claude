@@ -24,14 +24,15 @@ export const BACKEND_DEFAULTS = Object.freeze({
   agents_recruiter_enabled: true,       // scores job applications for the owner
   agents_bookkeeper_enabled: true,      // reads payment slips in LINE (owner confirms), Monday pay summary
   agents_marketer_enabled: true,        // Thursday draft posts for the owner
+  agents_analyst_enabled: false,        // weekly market-opportunity report from anonymous counts (owner turns it on)
   agents_manager_enabled: true,         // watches all agents and jobs: hourly check (may pause a broken agent), 07:10 report
   agent_names: {},                      // { role: name } the owner's names for the AI team characters (office page)
   agents_paused: {},                    // { flag: { at, reason, cleared_at? } } written by the manager, cleared when the owner turns it back on
 });
 
-export const AGENT_ROLES = ['concierge', 'reviewer', 'owner_brief', 'auditor', 'trainer', 'coordinator', 'recruiter', 'bookkeeper', 'marketer', 'manager'];
+export const AGENT_ROLES = ['concierge', 'reviewer', 'owner_brief', 'auditor', 'trainer', 'coordinator', 'recruiter', 'bookkeeper', 'marketer', 'manager', 'analyst'];
 export const AGENT_FLAGS = ['agents_reviewer_enabled', 'agents_owner_brief_enabled', 'agents_audit_enabled',
-  'agents_coordinator_enabled', 'agents_recruiter_enabled', 'agents_bookkeeper_enabled', 'agents_marketer_enabled', 'agents_manager_enabled'];
+  'agents_coordinator_enabled', 'agents_recruiter_enabled', 'agents_bookkeeper_enabled', 'agents_marketer_enabled', 'agents_manager_enabled', 'agents_analyst_enabled'];
 
 /** Owner LINE userIds (list setting, plus the single-id setting from the first AWS version). */
 export function ownerIds(settings) {
