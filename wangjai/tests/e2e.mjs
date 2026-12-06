@@ -554,7 +554,7 @@ try {
   // ===== AI team office =====
   await page.goto(BASE + '/admin/#/team');
   await page.waitForSelector('.npc');
-  eq('office shows all 10 characters', await page.$$eval('.npc', (x) => x.length), 10);
+  eq('office shows all 11 characters', await page.$$eval('.npc', (x) => x.length), 11);
   await page.click('.npc[data-role=concierge]');
   await page.waitForSelector('#sheet[open] #rename');
   await page.fill('#rename [name=n]', 'น้องใจ');
@@ -567,6 +567,57 @@ try {
   check('replay clock moves to the chosen time', (await page.textContent('#clockl')).includes(want), want);
   await shot(page, 'admin-team-390.png');
   await noOverflow(page, 'team office 390px');
+
+  // ===== Wangjai Assure: public page + admin =====
+  await page.goto(BASE + '/assure.html');
+  await page.waitForSelector('#plan-list .plan');
+  eq('assure page shows 3 plans', await page.$$eval('#plan-list .plan', (x) => x.length), 3);
+  check('assure page prices come from the shared plan file', (await page.textContent('#plan-list')).includes('฿1,490'));
+  check('assure page says it is not an emergency service', (await page.textContent('main')).includes('1669'));
+  await page.click('[data-set=en]');
+  check('assure page switches to English', (await page.textContent('h1:not([hidden])')).includes('Living alone') && (await page.textContent('#plan-list')).includes('/ month'));
+  await page.click('#send');
+  await page.waitForFunction(() => document.querySelector('#err-name').textContent.length > 0);
+  check('assure form: missing fields shown', true);
+  await page.fill('[name=name]', 'Somsri'); await page.fill('[name=phone]', '0855556666');
+  await page.selectOption('#plan-select', 'premium'); await page.check('[name=consent]');
+  await noOverflow(page, 'assure page 390px');
+  await shot(page, 'assure-390.png');
+  await page.click('#send');
+  await page.waitForSelector('#done:not([hidden])');
+  check('assure interest sent', await page.isVisible('#done'));
+  await page.click('[data-set=th]');
+
+  await page.goto(BASE + '/admin/#/assure');
+  await page.waitForSelector('[data-lead]');
+  check('admin assure lists the website lead', (await page.textContent('[data-lead]')).includes('Somsri'));
+  await page.goto(BASE + '/admin/#/assure/new');
+  await page.waitForSelector('#asform');
+  await page.click('#asform button[type=submit]');
+  await page.waitForFunction(() => document.getElementById('err-consent_subscriber').textContent.length > 0);
+  check('assure: subscriber consent required', true);
+  await page.selectOption('#asform [name=plan]', 'premium');
+  await page.fill('[data-person] [name=nickname]', 'ยายศรี'); await page.fill('[data-person] [name=phone]', '0811111111');
+  await page.fill('#asform [name=checkin_times]', '09:00, 18:00');
+  await page.fill('[data-contact] [name=name]', 'ลูกสาว'); await page.fill('[data-contact] [name=relation]', 'ลูก'); await page.fill('[data-contact] [name=phone]', '0822222222');
+  await page.fill('#asform [name=address]', '99 ซอยทดสอบ'); await page.fill('#asform [name=kname]', 'นิติบุคคล'); await page.fill('#asform [name=kphone]', '021234567');
+  await page.fill('#asform [name=medical_card]', 'ความดันสูง');
+  await page.check('#asform [name=consent_subscriber]');
+  await page.click('#asform button[type=submit]');
+  await page.waitForFunction(() => /#\/assure\/AS-/.test(location.hash));
+  await page.waitForSelector('#codes');
+  await page.click('#codes');
+  await page.waitForSelector('#codesout code');
+  check('assure: LINE link codes issued', /WJA-[A-Z0-9]{6}/.test(await page.textContent('#codesout')));
+  await page.click('#act');
+  await page.waitForFunction(() => document.querySelector('#view').textContent.includes('สถานะ: ใช้งาน'));
+  check('assure: subscriber switched on', true);
+  await noOverflow(page, 'assure subscriber 390px');
+  await page.goto(BASE + '/admin/#/assure');
+  await page.waitForSelector('.asboard');
+  check('assure board shows the subscriber with two check-in rounds', (await page.textContent('.asboard')).includes('18:00'));
+  await shot(page, 'admin-assure-390.png');
+  await noOverflow(page, 'assure admin 390px');
 
   // ===== logout + rate limit =====
   await page.goto(BASE + '/admin/#/');

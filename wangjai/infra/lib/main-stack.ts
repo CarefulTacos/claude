@@ -43,6 +43,8 @@ export interface MainStackProps extends StackProps {
   agentCoreRegion?: string;
   /** Glue database + Athena workgroup over the analytics export (for Amazon Quick). Default true. */
   analyticsCatalog?: boolean;
+  /** Amazon Connect instance ARN for Assure voice calls (context connectInstanceArn). Unset: no call permission. */
+  connectInstanceArn?: string;
 }
 
 export const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://api.omise.co https://cdn.omise.co; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
@@ -166,6 +168,14 @@ export class MainStack extends Stack {
       f.addToRolePolicy(new iam.PolicyStatement({ sid: 'QueueOwnerBrief', actions: ['lambda:InvokeFunction'], resources: [schedulerArn] }));
     }
     analyticsBucket.grantPut(jobs, `${name}/*`);
+    // Wangjai Assure voice calls: only the scheduler, only the Connect instance named at deploy time.
+    if (props.connectInstanceArn) {
+      jobs.addToRolePolicy(new iam.PolicyStatement({
+        sid: 'AssureOutboundCalls', actions: ['connect:StartOutboundVoiceContact'],
+        resources: [props.connectInstanceArn, `${props.connectInstanceArn}/contact/*`],
+      }));
+      jobs.addEnvironment('CONNECT_REGION', props.connectInstanceArn.split(':')[3] || this.region);
+    }
     if (props.agentCoreRegion) {
       const acRegion = props.agentCoreRegion;
       for (const f of [api, agent, jobs]) {
@@ -310,6 +320,7 @@ export class MainStack extends Stack {
     schedule('MarketingDrafts', 'cron(0 10 ? * THU *)', 'marketing');   // 3 draft posts for the owner
     schedule('ManagerCheck', 'rate(1 hour)', 'manager-check');          // may pause a broken agent, alerts once a day
     schedule('ManagerReport', 'cron(10 7 * * ? *)', 'manager');         // morning report on every agent and job
+    schedule('AssureCheckins', 'rate(15 minutes)', 'assure');           // Wangjai Assure: daily check-ins, reminders, calls, contacts, dispatch requests
 
     // ---------- analytics catalog: Glue tables + Athena workgroup (data source for Amazon Quick) ----------
     if (props.analyticsCatalog !== false) this.analyticsCatalog(name, analyticsBucket);

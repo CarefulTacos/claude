@@ -14,7 +14,7 @@ import { ROOT } from './config.js';
  */
 export const RUNTIME_PROVIDED_SDK = [
   '@aws-sdk/client-dynamodb', '@aws-sdk/lib-dynamodb', '@aws-sdk/client-secrets-manager', '@aws-sdk/client-bedrock-runtime',
-  '@aws-sdk/client-lambda', '@aws-sdk/client-s3', '@aws-sdk/client-ssm',
+  '@aws-sdk/client-lambda', '@aws-sdk/client-s3', '@aws-sdk/client-ssm', '@aws-sdk/client-connect',
 ];
 
 export interface FnOptions {

@@ -3,6 +3,7 @@ import { fail, handleError, sameOrigin, siteOrigin } from '../lib/http.js';
 import { configured, hasSession } from '../lib/auth.js';
 import * as B from './admin-bookings.js';
 import * as O from './admin-other.js';
+import * as A from './admin-assure.js';
 
 // Patterns use :id for a numeric segment, :type / :ref for a free segment.
 const routes = [
@@ -39,6 +40,16 @@ const routes = [
   ['POST', 'pdpa/anonymize', O.pdpaAnonymize],
   ['POST', 'refunds/:ref/done', O.markRefundDone],
   ['GET', 'team', O.team],
+  ['GET', 'assure', A.overview],
+  ['POST', 'assure', A.create],
+  ['GET', 'assure/:as', A.get],
+  ['PATCH', 'assure/:as', A.update],
+  ['POST', 'assure/:as/status', A.setStatus],
+  ['POST', 'assure/:as/away', A.setAway],
+  ['POST', 'assure/:as/link-codes', A.linkCodes],
+  ['POST', 'assure/:as/ok', A.confirmOk],
+  ['POST', 'assure-dispatch/:dsp/done', A.dispatchDone],
+  ['POST', 'assure-leads/:lead/status', A.leadStatus],
   ['GET', 'approvals', O.listApprovals],
   ['POST', 'approvals/:apr/decide', O.decide],
 ];
@@ -59,6 +70,15 @@ function match(pattern, parts) {
     } else if (p[i] === ':app') {
       if (!/^APP-[A-Z0-9]{6,20}$/.test(parts[i])) return null;
       params.app = parts[i];
+    } else if (p[i] === ':as') {
+      if (!/^AS-[A-Z0-9]{6}$/.test(parts[i])) return null;
+      params.as = parts[i];
+    } else if (p[i] === ':dsp') {
+      if (!/^DSP-[A-Z0-9]{6,20}$/.test(parts[i])) return null;
+      params.dsp = parts[i];
+    } else if (p[i] === ':lead') {
+      if (!/^ASL-[A-Z0-9]{6,20}$/.test(parts[i])) return null;
+      params.lead = parts[i];
     } else if (p[i] === ':apr') {
       if (!/^APR-\d{6,}$/.test(parts[i])) return null;
       params.apr = parts[i];

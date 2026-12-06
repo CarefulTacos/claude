@@ -22,6 +22,7 @@ import { ownerBrief, nightlyAudit, analyticsExport, auditDigestLine } from './ag
 import { STAFF_JOBS } from './staff-jobs.js';
 import { MANAGER_JOBS } from './manager-jobs.js';
 import { recordJobRun } from '../lib/agent-health.js';
+import { assureTick } from '../lib/assure.js';
 
 async function assistantName(repo, id) {
   if (!id) return null;
@@ -136,6 +137,7 @@ export async function followups(deps, s, nowMs) {
 export const JOBS = {
   reminders, 'payment-expiry': paymentExpiry, 'post-visit': postVisit, digest, followups, approvals: approvalReminders,
   'owner-brief': ownerBrief, audit: nightlyAudit, 'analytics-export': analyticsExport, ...STAFF_JOBS, ...MANAGER_JOBS,
+  assure: assureTick, // Wangjai Assure check-ins and escalation (every 15 min)
 };
 
 export async function runJob(deps, name, nowMs = Date.now(), input = {}) {

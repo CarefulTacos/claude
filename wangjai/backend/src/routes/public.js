@@ -1,5 +1,6 @@
 // Public API: GET /api/config, GET /api/availability, POST /api/bookings, GET /api/pay/:id(/qr.png),
-// GET/POST /api/apply (job application), /api/staff/* (assistant portal, see staff.js)
+// GET/POST /api/apply (job application), /api/staff/* (assistant portal, see staff.js),
+// GET /api/assure/plans, POST /api/assure/interest (Wangjai Assure sign-up interest)
 import QRCode from 'qrcode';
 import { json, fail, readJson, handleError, sameOrigin, clientIp, nowIso, siteOrigin } from '../lib/http.js';
 import { loadSettings } from '../lib/settings.js';
@@ -10,6 +11,9 @@ import { safeEqual } from '../lib/auth.js';
 import { validateBooking, bkkToday, addDays, isEveningStart, CONSENT_VERSION } from '../../../web/src/shared/booking-rules.js';
 import { snapshotRates, computeMoney } from '../../../web/src/shared/pricing.js';
 import { handleStaff, apply, applyQuestions } from './staff.js';
+import { notifyOwner } from '../lib/line.js';
+import { validateLead, saveLead } from '../lib/assure.js';
+import { ASSURE_PLANS, assurePrice, ASSURE_ONBOARDING_FEE, ASSURE_DISPATCH_FEE, NOT_EMERGENCY, ASSURE_CONSENT_VERSION } from '../../../web/src/shared/assure-plans.js';
 
 export async function config(ctx) {
   const s = await loadSettings(ctx.repo, ctx.brand);
@@ -136,6 +140,31 @@ export async function paymentQrPng(ctx) {
   return new Response(png, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 }
 
+// ---------- Wangjai Assure ----------
+export async function assurePlans(ctx) {
+  const s = await loadSettings(ctx.repo, ctx.brand);
+  return json({
+    ok: true, open: s.agents_assure_enabled !== false,
+    plans: ASSURE_PLANS.map((p) => ({ ...p, annual: assurePrice(p.key, 'annual').period })),
+    onboarding_fee: ASSURE_ONBOARDING_FEE, dispatch_fee: ASSURE_DISPATCH_FEE, not_emergency: NOT_EMERGENCY, consent_version: ASSURE_CONSENT_VERSION, line_id: s.line_id,
+  });
+}
+
+/** Interest form on assure.html: stores a lead (180 days) and tells the owner. Nothing is charged here. */
+export async function assureInterest(ctx) {
+  const { request, repo } = ctx;
+  if (!sameOrigin(request)) return fail(403, 'ไม่อนุญาต');
+  const body = await readJson(request);
+  if (typeof body.website === 'string' && body.website.trim()) return json({ ok: true }, 201);
+  if ((await hit(repo, ctx.rateSalt, 'assure-lead', clientIp(request), 3600)) > 3) return fail(429, 'ส่งคำขอบ่อยเกินไป ลองใหม่ภายหลัง หรือทักทาง LINE');
+  const { errors, value } = validateLead(body);
+  if (Object.keys(errors).length) return fail(400, 'กรุณาตรวจสอบข้อมูล', { errors });
+  const id = await saveLead(repo, { ...value, consent_version: ASSURE_CONSENT_VERSION });
+  const s = await loadSettings(repo, ctx.brand);
+  await notifyOwner(ctx, s, `🌿 สนใจ Assure ${id}: ${value.name} ${value.phone}${value.plan ? ' · ' + value.plan : ''} (${value.for_whom === 'family' ? 'สมัครให้ครอบครัว' : 'สมัครเอง'}${value.language === 'en' ? ', English' : ''}) ดูในหน้า Assure`);
+  return json({ ok: true }, 201);
+}
+
 // ---------- router ----------
 const ROUTES = [
   ['GET', /^\/api\/config$/, config],
@@ -145,6 +174,8 @@ const ROUTES = [
   ['GET', /^\/api\/pay\/(PAY-\d+)\/qr\.png$/, paymentQrPng],
   ['GET', /^\/api\/apply$/, applyQuestions],
   ['POST', /^\/api\/apply$/, apply],
+  ['GET', /^\/api\/assure\/plans$/, assurePlans],
+  ['POST', /^\/api\/assure\/interest$/, assureInterest],
 ];
 
 export async function handlePublic(request, deps) {

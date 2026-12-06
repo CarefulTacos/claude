@@ -25,13 +25,19 @@ export const BACKEND_DEFAULTS = Object.freeze({
   agents_bookkeeper_enabled: true,      // reads payment slips in LINE (owner confirms), Monday pay summary
   agents_marketer_enabled: true,        // Thursday draft posts for the owner
   agents_manager_enabled: true,         // watches all agents and jobs: hourly check (may pause a broken agent), 07:10 report
+  // Wangjai Assure (lib/assure.js): daily check-in subscription. agents_assure_enabled also switches the whole service.
+  agents_assure_enabled: true,          // guardian: LINE check-ins, reminders, calls, emergency contacts, dispatch requests
+  assure_caller: 'none',                // 'none' = log only (no real calls), 'connect' = Amazon Connect outbound call
+  connect_instance_id: '',              // Amazon Connect instance ID (not secret)
+  connect_contact_flow_id: '',          // contact flow that speaks the check-in message
+  connect_source_phone: '',             // the Connect phone number calls come from, E.164 (+66…)
   agent_names: {},                      // { role: name } the owner's names for the AI team characters (office page)
   agents_paused: {},                    // { flag: { at, reason, cleared_at? } } written by the manager, cleared when the owner turns it back on
 });
 
-export const AGENT_ROLES = ['concierge', 'reviewer', 'owner_brief', 'auditor', 'trainer', 'coordinator', 'recruiter', 'bookkeeper', 'marketer', 'manager'];
+export const AGENT_ROLES = ['concierge', 'reviewer', 'owner_brief', 'auditor', 'trainer', 'coordinator', 'recruiter', 'bookkeeper', 'marketer', 'manager', 'guardian'];
 export const AGENT_FLAGS = ['agents_reviewer_enabled', 'agents_owner_brief_enabled', 'agents_audit_enabled',
-  'agents_coordinator_enabled', 'agents_recruiter_enabled', 'agents_bookkeeper_enabled', 'agents_marketer_enabled', 'agents_manager_enabled'];
+  'agents_coordinator_enabled', 'agents_recruiter_enabled', 'agents_bookkeeper_enabled', 'agents_marketer_enabled', 'agents_manager_enabled', 'agents_assure_enabled'];
 
 /** Owner LINE userIds (list setting, plus the single-id setting from the first AWS version). */
 export function ownerIds(settings) {
@@ -41,6 +47,7 @@ export function ownerIds(settings) {
 const wordList = (v) => (Array.isArray(v) ? v : String(v ?? '').split(/[,\n]/)).map((x) => String(x).trim()).filter(Boolean).slice(0, 100);
 
 export const PAYMENT_PROVIDERS = ['static_promptpay', 'opn'];
+export const ASSURE_CALLERS = ['none', 'connect'];
 
 export async function loadSettings(repo, brand) {
   const saved = (await repo.getSettings()) || {};
@@ -102,6 +109,18 @@ export function validateSettings(input, current) {
   const flag = (x) => x === true || x === 'on' || x === 'true' || x === 1;
   if (input.bot_enabled !== undefined) v.bot_enabled = flag(input.bot_enabled);
   for (const k of AGENT_FLAGS) if (input[k] !== undefined) v[k] = flag(input[k]);
+  if (input.assure_caller !== undefined) {
+    if (!ASSURE_CALLERS.includes(input.assure_caller)) e.assure_caller = 'เลือก none หรือ connect'; else v.assure_caller = input.assure_caller;
+  }
+  for (const [k, re, msg] of [
+    ['connect_instance_id', /^([0-9a-f-]{36})?$/, 'Instance ID เป็นรหัสแบบ xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'],
+    ['connect_contact_flow_id', /^([0-9a-f-]{36})?$/, 'Contact flow ID เป็นรหัสแบบ xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'],
+    ['connect_source_phone', /^(\+\d{8,15})?$/, 'เบอร์ต้นทางแบบ E.164 เช่น +6621234567'],
+  ]) {
+    if (input[k] === undefined) continue;
+    const s = String(input[k] ?? '').trim();
+    if (!re.test(s)) e[k] = msg; else v[k] = s;
+  }
   if (input.agent_names !== undefined) {
     const n = input.agent_names && typeof input.agent_names === 'object' && !Array.isArray(input.agent_names) ? input.agent_names : null;
     if (!n) e.agent_names = 'รูปแบบชื่อไม่ถูกต้อง';

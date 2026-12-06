@@ -8,7 +8,8 @@ import { loadBrand, stackBase } from './config.js';
 /**
  * Context (cdk.json or -c): alertEmail, domainName, bedrockModelId, bedrockReviewerModelId, nag (true/false),
  * enableAgentCore (default true), agentCoreRegion (default ap-southeast-1), agentCoreMemory / agentCorePolicy /
- * transactionSearch (default true), agentCoreEvaluation (default false), analyticsCatalog (default true).
+ * transactionSearch (default true), agentCoreEvaluation (default false), analyticsCatalog (default true),
+ * connectInstanceArn (Amazon Connect instance for Wangjai Assure calls; optional).
  */
 export function buildApp(app: App) {
   const brand = loadBrand();
@@ -31,6 +32,7 @@ export function buildApp(app: App) {
     env: { account, region }, crossRegionReferences: true,
     name, brand, webAclArn: edge.webAclArn, certificate: edge.certificate, domainName: ctx('domainName'), alertEmail: ctx('alertEmail'),
     bedrockModelId, bedrockReviewerModelId, agentCoreRegion, analyticsCatalog: flag('analyticsCatalog', true),
+    connectInstanceArn: ctx('connectInstanceArn'),
     description: `${brand.brandEn}: booking site, back office and LINE agent`,
   });
   // No cross-region references: both stacks use fixed names (shared.ts agentNames), so main deploys first.

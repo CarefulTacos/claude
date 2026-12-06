@@ -7,6 +7,7 @@ import { decideApproval, APPROVAL_STATUS } from '../lib/approvals.js';
 import { notifyOwner } from '../lib/line.js';
 import { handleText, greeting } from './agent.js';
 import { handleSlipImage, SLIP_REPLY } from '../lib/slips.js';
+import { handleAssureText, handleAssurePostback } from '../lib/assure.js';
 
 export async function handleLineWebhook(request, deps) {
   if (request.method !== 'POST') return fail(405, 'Method not allowed');
@@ -57,6 +58,9 @@ async function processEvent(deps, ev) {
   if (ev.type !== 'message') return { skipped: ev.type };
   const m = ev.message || {};
   if (m.type === 'text') {
+    // Wangjai Assure: link codes, "สบายดี", "ไม่อยู่บ้าน 3 วัน", "กลับบ้านแล้ว" (code, no AI). Anything else goes to the concierge.
+    const as = await handleAssureText(deps, settings, { userId, text: m.text || '' });
+    if (as) { await deps.line.reply(ev.replyToken, userId, as.messages); return { type: 'text', path: 'assure' }; }
     const r = await handleText(deps, { userId, text: m.text || '' });
     if (r.messages.length) await deps.line.reply(ev.replyToken, userId, r.messages); // silent while the owner handles a complaint
     return { type: 'text', path: r.path };
@@ -79,6 +83,12 @@ async function processEvent(deps, ev) {
  * (which must still be pending), never to anything else in the data.
  */
 async function handlePostback(deps, settings, ev, userId) {
+  // Wangjai Assure buttons (subscribers and their emergency contacts, checked against the stored link).
+  const as = await handleAssurePostback(deps, settings, { userId, data: ev.postback && ev.postback.data });
+  if (as) {
+    if (as.messages.length) await deps.line.reply(ev.replyToken, userId, as.messages);
+    return { type: 'postback', assure: true, ignored: as.ignored || null };
+  }
   if (!ownerIds(settings).includes(userId)) {
     console.warn('postback from a non-owner ignored');
     return { type: 'postback', ignored: 'not owner' };

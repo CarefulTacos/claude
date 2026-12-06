@@ -23,10 +23,10 @@ export const PAUSABLE = {
 };
 export const ROLE_TH = {
   reviewer: 'ผู้ตรวจ', owner_brief: 'ผู้ช่วยเจ้าของ', auditor: 'ผู้ตรวจย้อนหลัง', trainer: 'ผู้ฝึกสอน', coordinator: 'ผู้ประสานงาน',
-  recruiter: 'ผู้คัดกรองผู้สมัคร', bookkeeper: 'ผู้ช่วยบัญชี', marketer: 'ผู้ช่วยการตลาด', manager: 'ผู้จัดการ',
+  recruiter: 'ผู้คัดกรองผู้สมัคร', bookkeeper: 'ผู้ช่วยบัญชี', marketer: 'ผู้ช่วยการตลาด', manager: 'ผู้จัดการ', guardian: 'ผู้ดูแลเช็กอิน Assure',
 };
 const WATCHED_JOBS = ['reminders', 'payment-expiry', 'post-visit', 'digest', 'followups', 'approvals', 'owner-brief', 'audit', 'analytics-export',
-  'coordinate', 'family-report', 'screen-applicant', 'payroll', 'marketing'];
+  'coordinate', 'family-report', 'screen-applicant', 'payroll', 'marketing', 'assure'];
 const MIN_CALLS = 5, BROKEN = 0.6;
 
 /** Per-role totals from the per-kind counters. */

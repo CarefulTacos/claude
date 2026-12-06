@@ -155,3 +155,11 @@
 @media (max-width:900px){.office{grid-template-columns:1fr}.room,.room-staff,.room-owner,.room-back,.room-manager{grid-column:auto}}
 @media (max-width:560px){.tstats{grid-template-columns:repeat(2,minmax(0,1fr))}.desks{grid-template-columns:repeat(2,minmax(0,1fr))}.two-col{grid-template-columns:1fr}.npc .deskbox{width:84px}}
 @media (prefers-reduced-motion:reduce){.npc .av,.npc .eyes,.bubble .dots i,.npc .screen i,.clock .live{animation:none!important}}
+
+/* ---------- Wangjai Assure (#/assure) ---------- */
+.asboard{width:100%;border-collapse:collapse}
+.asboard th,.asboard td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.asboard .slot{display:inline-block;margin:0 8px 2px 0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.asitem{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:4px;min-width:0;background:var(--surface)}
+.asitem summary{cursor:pointer}
+.asboard td:nth-child(2){white-space:nowrap}

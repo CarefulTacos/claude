@@ -60,6 +60,11 @@ export function awsDeps() {
     rateSalt: (await secrets.origin()).value || 'rl',
     siteUrl: env.SITE_URL || '',
     now: () => Date.now(),
+    /** Assure voice calls (settings.assure_caller = 'connect'). The SDK ships with the Lambda runtime; loaded only when used. */
+    connectStart: async (params) => {
+      const { ConnectClient, StartOutboundVoiceContactCommand } = await import('@aws-sdk/client-connect');
+      return new ConnectClient(env.CONNECT_REGION ? { region: env.CONNECT_REGION } : {}).send(new StartOutboundVoiceContactCommand(params));
+    },
     /** LINE webhook: hand the events to the agent function asynchronously and return 200 at once. */
     async runInBackground(_localFactory, payload) {
       if (!lambda) throw new Error('AGENT_FUNCTION_NAME not set');
