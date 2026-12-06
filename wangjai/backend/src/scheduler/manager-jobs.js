@@ -19,14 +19,14 @@ import { bkkToday, addDays } from '../../../web/src/shared/booking-rules.js';
 
 export const PAUSABLE = {
   coordinator: 'agents_coordinator_enabled', recruiter: 'agents_recruiter_enabled', bookkeeper: 'agents_bookkeeper_enabled',
-  marketer: 'agents_marketer_enabled', owner_brief: 'agents_owner_brief_enabled', auditor: 'agents_audit_enabled',
+  marketer: 'agents_marketer_enabled', analyst: 'agents_analyst_enabled', owner_brief: 'agents_owner_brief_enabled', auditor: 'agents_audit_enabled',
 };
 export const ROLE_TH = {
   reviewer: 'ผู้ตรวจ', owner_brief: 'ผู้ช่วยเจ้าของ', auditor: 'ผู้ตรวจย้อนหลัง', trainer: 'ผู้ฝึกสอน', coordinator: 'ผู้ประสานงาน',
-  recruiter: 'ผู้คัดกรองผู้สมัคร', bookkeeper: 'ผู้ช่วยบัญชี', marketer: 'ผู้ช่วยการตลาด', manager: 'ผู้จัดการ',
+  recruiter: 'ผู้คัดกรองผู้สมัคร', bookkeeper: 'ผู้ช่วยบัญชี', marketer: 'ผู้ช่วยการตลาด', analyst: 'นักวิเคราะห์โอกาสตลาด', manager: 'ผู้จัดการ',
 };
 const WATCHED_JOBS = ['reminders', 'payment-expiry', 'post-visit', 'digest', 'followups', 'approvals', 'owner-brief', 'audit', 'analytics-export',
-  'coordinate', 'family-report', 'screen-applicant', 'payroll', 'marketing'];
+  'coordinate', 'family-report', 'screen-applicant', 'payroll', 'marketing', 'analyst'];
 const MIN_CALLS = 5, BROKEN = 0.6;
 
 /** Per-role totals from the per-kind counters. */

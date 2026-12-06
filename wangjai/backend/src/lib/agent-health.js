@@ -13,7 +13,7 @@ export const OUTCOMES = ['ok', 'failed', 'error', 'held', 'blocked', 'rejected']
 export const AGENT_KINDS = {
   reviewer: ['action', 'reply', 'grade', 'check'], owner_brief: ['brief'], auditor: ['audit'],
   trainer: ['roleplay', 'ask'], coordinator: ['family_report'], recruiter: ['screen'], bookkeeper: ['slip', 'payroll'],
-  marketer: ['posts'], manager: ['report'],
+  marketer: ['posts'], manager: ['report'], analyst: ['report'],
 };
 
 export async function countMetric(repo, key, nowMs = Date.now(), add = 1) {

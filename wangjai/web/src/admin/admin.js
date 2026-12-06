@@ -776,6 +776,7 @@ async function settings() {
         <label class="check"><input type="checkbox" name="agents_recruiter_enabled" ${s.agents_recruiter_enabled !== false ? 'checked' : ''}> ผู้คัดกรองผู้สมัคร (AI) ให้คะแนนใบสมัคร (ไม่เห็นชื่อ เบอร์)</label>
         <label class="check"><input type="checkbox" name="agents_bookkeeper_enabled" ${s.agents_bookkeeper_enabled !== false ? 'checked' : ''}> ผู้ช่วยบัญชี (AI) อ่านสลิปใน LINE (คุณกดยืนยันเสมอ) และสรุปค่าผู้ช่วยทุกวันจันทร์</label>
         <label class="check"><input type="checkbox" name="agents_marketer_enabled" ${s.agents_marketer_enabled !== false ? 'checked' : ''}> ผู้ช่วยการตลาด (AI) ร่างโพสต์ทุกวันพฤหัส (ไม่โพสต์เอง)</label>
+        <label class="check"><input type="checkbox" name="agents_analyst_enabled" ${s.agents_analyst_enabled === true ? 'checked' : ''}> นักวิเคราะห์โอกาสตลาด (AI) ทุกวันพุธอ่านตัวเลขภาพรวม (ไม่มีชื่อ/เบอร์) เสนอโอกาสและการทดลอง ดูที่หน้า "โอกาสตลาด"</label>
         <p class="small muted">ผู้ฝึกสอน (AI) ในพอร์ทัลผู้ช่วยเปิดตลอด · ปิดตัวไหน งานส่วนนั้นจะส่งให้คุณทำเอง</p></fieldset>
       <div class="savebar"><button class="btn" type="submit">บันทึกการตั้งค่า</button><span class="err" id="sf-err"></span></div>
     </form>`);
@@ -878,6 +879,42 @@ async function pdpa() {
 }
 
 // ---------- job applications (recruiter agent) ----------
+// ---------- market-opportunity analyst ----------
+async function insights() {
+  const d = await api('insights');
+  const EFF = { S: 'ง่าย', M: 'ปานกลาง', L: 'ใหญ่' };
+  const CONF = { low: 'ความมั่นใจต่ำ', medium: 'ความมั่นใจปานกลาง', high: 'ความมั่นใจสูง' };
+  const r0 = d.reports[0];
+  const report = (r) => html`<section class="card stack" data-ins="${r.id}">
+    <div class="row" style="justify-content:space-between"><h2>ช่วง ${thDate(r.period.from, false)} – ${thDate(r.period.to, false)}</h2><span class="small muted">ทำเมื่อ ${fmtTs(r.created_at)}</span></div>
+    ${r.review && r.review.verdict !== 'pass' ? html`<p class="alert small">ผู้ตรวจขอให้อ่านอย่างระวัง: ${(r.review.reasons || []).join(' / ') || 'ตรวจไม่ผ่าน'}</p>` : ''}
+    <ol class="insights">${(r.opportunities || []).map((o, i) => html`<li class="${o.flagged ? 'flagged' : ''}">
+      <b>${o.title}</b> <span class="chip">${EFF[o.effort] || o.effort}</span> <span class="small muted">${CONF[o.confidence] || ''}</span>
+      <p class="small"><b>หลักฐาน:</b> ${o.evidence}</p>
+      ${o.segment ? html`<p class="small"><b>กลุ่มลูกค้า:</b> ${o.segment}</p>` : ''}
+      <p class="small"><b>ลองทำ:</b> ${o.suggested_action}${o.expected_impact ? ` · คาดว่า: ${o.expected_impact}` : ''}</p>
+      ${o.flagged ? html`<p class="small" style="color:var(--danger)">⚑ ${o.flag_reason} (โค้ดติดธง ไม่ควรเชื่อข้อนี้)</p>`
+        : o.brief_sent_at ? html`<p class="small muted">ส่งโจทย์ให้ผู้ช่วยการตลาดแล้ว ${fmtTs(o.brief_sent_at)}</p>`
+        : html`<button class="btn ghost sm" type="button" data-brief="${i}">ส่งเป็นโจทย์ให้ผู้ช่วยการตลาด</button>`}</li>`)}</ol>
+    ${(r.risks || []).length ? html`<h3>ความเสี่ยง/ข้อควรระวัง</h3><ul class="small">${r.risks.map((x) => html`<li>${x}</li>`)}</ul>` : ''}
+    ${(r.experiments || []).length ? html`<h3>การทดลองที่แนะนำ</h3><ul class="small">${r.experiments.map((x) => html`<li>${x.hypothesis} — วัดจาก ${x.metric}${x.duration ? ` (${x.duration})` : ''}</li>`)}</ul>` : ''}
+  </section>`;
+  mount(html`
+    <div class="page-head"><h1>โอกาสตลาด</h1>${d.enabled ? html`<button class="btn sm" type="button" id="ins-run">ให้ดาววิเคราะห์ตอนนี้</button>` : ''}</div>
+    <p class="small muted">นักวิเคราะห์ (AI) อ่านเฉพาะตัวเลขภาพรวมที่ระบบนับ (ไม่มีชื่อ เบอร์ ที่อยู่ ข้อมูลสุขภาพ หรือข้อความแชต) ทุกวันพุธ 09:00 · ตัวเลขที่อ้างต้องมีอยู่ในข้อมูลจริง ไม่งั้นโค้ดติดธง · ดาวแค่เสนอ ไม่ได้ทำอะไรเอง</p>
+    ${d.enabled ? '' : html`<p class="note small">ยังปิดอยู่ เปิดได้ที่ <a href="#/settings">ตั้งค่า</a> → ทีม AI หลังบ้าน → นักวิเคราะห์โอกาสตลาด</p>`}
+    ${r0 ? report(r0) : html`<p class="empty">ยังไม่มีรายงาน</p>`}
+    ${d.reports.length > 1 ? html`<details class="card"><summary>รายงานก่อนหน้า (${d.reports.length - 1})</summary><div class="stack" style="margin-top:10px">${d.reports.slice(1).map(report)}</div></details>` : ''}`);
+  const run = $('#ins-run');
+  if (run) run.onclick = async () => { run.disabled = true; try { await api('insights/run', { method: 'POST', body: {} }); toast('สั่งแล้ว รายงานจะมาภายในไม่กี่นาที'); insights(); } finally { run.disabled = false; } };
+  for (const b of $$('[data-brief]')) {
+    b.onclick = () => confirmInline(b, 'ให้ผู้ช่วยการตลาดร่างโพสต์ตามข้อนี้? (ร่างจะส่งเข้า LINE คุณ ไม่โพสต์เอง)', async () => {
+      await api(`insights/${b.closest('[data-ins]').dataset.ins}/brief`, { method: 'POST', body: { index: Number(b.dataset.brief) } });
+      toast('ส่งโจทย์แล้ว'); insights();
+    }, 'ส่งโจทย์');
+  }
+}
+
 async function applications() {
   const d = await api('applications');
   const SC = { reliability: 'รับผิดชอบ', empathy: 'ใจเย็น', safety: 'ความปลอดภัย', availability: 'เวลาว่าง' };
@@ -930,6 +967,7 @@ const ROUTES = [
   [/^\/approvals$/, (m, p) => approvals(p)],
   [/^\/applications$/, applications],
   [/^\/team$/, () => teamPage({ html, raw, api, mount, toast })],
+  [/^\/insights$/, insights],
 ];
 async function route() {
   const h = location.hash.replace(/^#/, '') || '/';

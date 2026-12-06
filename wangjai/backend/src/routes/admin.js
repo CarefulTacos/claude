@@ -39,6 +39,9 @@ const routes = [
   ['POST', 'pdpa/anonymize', O.pdpaAnonymize],
   ['POST', 'refunds/:ref/done', O.markRefundDone],
   ['GET', 'team', O.team],
+  ['GET', 'insights', O.insights],
+  ['POST', 'insights/run', O.runInsights],
+  ['POST', 'insights/:ins/brief', O.briefFromInsight],
   ['GET', 'approvals', O.listApprovals],
   ['POST', 'approvals/:apr/decide', O.decide],
 ];
@@ -59,6 +62,9 @@ function match(pattern, parts) {
     } else if (p[i] === ':app') {
       if (!/^APP-[A-Z0-9]{6,20}$/.test(parts[i])) return null;
       params.app = parts[i];
+    } else if (p[i] === ':ins') {
+      if (!/^INS-\d{12}$/.test(parts[i])) return null;
+      params.ins = parts[i];
     } else if (p[i] === ':apr') {
       if (!/^APR-\d{6,}$/.test(parts[i])) return null;
       params.apr = parts[i];

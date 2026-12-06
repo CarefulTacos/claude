@@ -489,6 +489,24 @@ try {
   check('raising capacity re-opens the full day', !avail.full.includes(D2), JSON.stringify(avail.full));
   await noOverflow(page, 'settings 390px');
   check('settings shows back-office agent toggles', await page.isVisible('#sf [name=agents_manager_enabled]'));
+  check('analyst toggle is off by default', !(await page.isChecked('#sf [name=agents_analyst_enabled]')));
+
+  // ===== market-opportunity page (analyst off) =====
+  await page.goto(BASE + '/admin/#/insights');
+  await page.waitForSelector('.page-head h1');
+  check('insights page says the analyst is off', (await page.textContent('main')).includes('ยังปิดอยู่'));
+  await noOverflow(page, 'insights 390px');
+
+  // ===== public pages: Thai home + English page =====
+  await page.goto(BASE + '/');
+  check('home: Thai hospitality + broader audience', (await page.textContent('body')).includes('น้ำใจแบบไทย') && (await page.isVisible('#who')));
+  check('home links to English', await page.isVisible('header a[href="en.html"]'));
+  await noOverflow(page, 'home 390px');
+  await page.goto(BASE + '/en.html');
+  check('en.html: lang="en"', (await page.getAttribute('html', 'lang')) === 'en');
+  check('en.html: explains limits (no interpretation, no lifting)', /not a nurse or an interpreter/i.test(await page.textContent('body')) && /Lift or carry/.test(await page.textContent('body')));
+  check('en.html links back to Thai', await page.isVisible('header a[href="index.html"]'));
+  await noOverflow(page, 'en.html 390px');
 
   // ===== job application → hire → staff portal =====
   await page.goto(BASE + '/apply.html');
@@ -554,7 +572,7 @@ try {
   // ===== AI team office =====
   await page.goto(BASE + '/admin/#/team');
   await page.waitForSelector('.npc');
-  eq('office shows all 10 characters', await page.$$eval('.npc', (x) => x.length), 10);
+  eq('office shows all 11 characters', await page.$$eval('.npc', (x) => x.length), 11);
   await page.click('.npc[data-role=concierge]');
   await page.waitForSelector('#sheet[open] #rename');
   await page.fill('#rename [name=n]', 'น้องใจ');

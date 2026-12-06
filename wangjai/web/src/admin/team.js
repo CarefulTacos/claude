@@ -13,6 +13,7 @@ const LOOK = {
   recruiter: { skin: '#F4CDB0', hair: '#7A4A2A', style: 'long', shirt: '#7E5BB5', extra: 'folder' },
   bookkeeper: { skin: '#EBC09A', hair: '#3A2A22', style: 'bob', shirt: '#E07B39', extra: 'calculator' },
   marketer: { skin: '#E2B48C', hair: '#C8463A', style: 'cap', shirt: '#2A9DB0', extra: 'megaphone' },
+  analyst: { skin: '#F1C6A2', hair: '#2B1F1A', style: 'bob', shirt: '#17784F', extra: 'glasses tablet' },
   manager: { skin: '#E6B892', hair: '#B9B9B9', style: 'side', shirt: '#EEF0F3', extra: 'glasses tie' },
 };
 const HAIR_BACK = {
@@ -40,6 +41,7 @@ const EXTRA = {
   calculator: '<rect x="42" y="52" width="14" height="18" rx="2" fill="#4A4A4A"/><rect x="44" y="54" width="10" height="4" fill="#BEE3C8"/><g fill="#ddd"><rect x="44" y="60" width="2.6" height="2.6"/><rect x="47.7" y="60" width="2.6" height="2.6"/><rect x="51.4" y="60" width="2.6" height="2.6"/><rect x="44" y="64" width="2.6" height="2.6"/><rect x="47.7" y="64" width="2.6" height="2.6"/><rect x="51.4" y="64" width="2.6" height="2.6" fill="#F2A65A"/></g>',
   megaphone: '<rect x="40" y="56" width="5" height="5" rx="1" fill="#B5862A"/><path d="M44 56 L58 50 V67 L44 61 Z" fill="#F2C14E" stroke="#B5862A" stroke-width="1"/>',
   mug: '<rect x="44" y="56" width="10" height="11" rx="2" fill="#fff" stroke="#17784F" stroke-width="1.4"/><path d="M54 59 q4 0 4 3 q0 3 -4 3" fill="none" stroke="#17784F" stroke-width="1.4"/><path d="M47 53 q-1.5 -2 0 -4 M51 53 q-1.5 -2 0 -4" stroke="#9bb" stroke-width="1" fill="none"/>',
+  tablet: '<rect x="40" y="51" width="18" height="20" rx="2.5" fill="#fff" stroke="#14261C" stroke-width="1.4"/><rect x="44" y="62" width="3" height="6" fill="#9CC9AF"/><rect x="48" y="58" width="3" height="10" fill="#2FA36B"/><rect x="52" y="55" width="3" height="13" fill="#17784F"/>',
   tie: '<path d="M27 48 L32 52 L37 48" fill="none" stroke="#c9ccd2" stroke-width="1.4"/><path d="M30.5 50 L33.5 50 L33 53 L35 63 L32 66 L29 63 L31 53 Z" fill="#3A5A8A"/>',
 };
 export function avatar(role, size = 64) {

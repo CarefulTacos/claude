@@ -159,6 +159,7 @@ test('schedules: nightly audit 02:30 and analytics export 03:00', () => {
   assert.equal(by.audit.ScheduleExpression, 'cron(30 2 * * ? *)');
   assert.equal(by.coordinate.ScheduleExpression, 'rate(15 minutes)');
   assert.equal(by.payroll.ScheduleExpression, 'cron(0 8 ? * MON *)');
+  assert.equal(by.analyst.ScheduleExpression, 'cron(0 9 ? * WED *)');
   assert.equal(by.marketing.ScheduleExpression, 'cron(0 10 ? * THU *)');
   assert.equal(by['manager-check'].ScheduleExpression, 'rate(1 hour)');
   assert.equal(by.manager.ScheduleExpression, 'cron(10 7 * * ? *)');
@@ -181,10 +182,10 @@ test('Amazon Quick prep: private analytics bucket, Glue tables match the export 
   assert.ok(!sched.some((x: { Action: string | string[] }) => JSON.stringify(x.Action).includes('s3:GetObject')), 'scheduler only writes the export');
 });
 
-test('agents stack: 10 NODE_22 runtimes, each with its own role and only its own gateway', () => {
+test('agents stack: 11 NODE_22 runtimes, each with its own role and only its own gateway', () => {
   assert.equal(agents!.region, 'ap-southeast-1');
   const rts = Object.values(a.findResources('AWS::BedrockAgentCore::Runtime')).map((x) => x.Properties);
-  assert.deepEqual(rts.map((r) => r.EnvironmentVariables.AGENT_ROLE).sort(), ['auditor', 'bookkeeper', 'concierge', 'coordinator', 'manager', 'marketer', 'owner_brief', 'recruiter', 'reviewer', 'trainer']);
+  assert.deepEqual(rts.map((r) => r.EnvironmentVariables.AGENT_ROLE).sort(), ['analyst', 'auditor', 'bookkeeper', 'concierge', 'coordinator', 'manager', 'marketer', 'owner_brief', 'recruiter', 'reviewer', 'trainer']);
   for (const r of rts) {
     assert.equal(r.AgentRuntimeArtifact.CodeConfiguration.Runtime, 'NODE_22');
     assert.deepEqual(r.AgentRuntimeArtifact.CodeConfiguration.EntryPoint, ['main.mjs']);
@@ -201,7 +202,7 @@ test('agents stack: 10 NODE_22 runtimes, each with its own role and only its own
   assert.match(JSON.stringify(gwOf('ReviewerRuntimeRole')), /ReviewerToolsGateway/);
   assert.ok(!JSON.stringify(gwOf('ReviewerRuntimeRole')).includes('ConciergeToolsGateway'));
   assert.equal(gwOf('AuditorRuntimeRole').length, 0);
-  for (const role of ['trainer', 'coordinator', 'recruiter', 'bookkeeper', 'marketer', 'manager']) assert.equal(byRole[role].EnvironmentVariables.GATEWAY_URL, undefined, `${role} has no tools`);
+  for (const role of ['trainer', 'coordinator', 'recruiter', 'bookkeeper', 'marketer', 'manager', 'analyst']) assert.equal(byRole[role].EnvironmentVariables.GATEWAY_URL, undefined, `${role} has no tools`);
   for (const id of ['TrainerRuntimeRole', 'ManagerRuntimeRole']) assert.equal(gwOf(id).length, 0);
   assert.ok(!JSON.stringify(pol).includes('"bedrock-agentcore:*"'));
 });

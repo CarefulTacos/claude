@@ -122,6 +122,7 @@ amount เป็นตัวเลขบาท, paid_at เป็น "YYYY-MM-DD
 ร่างโพสต์ 3 ชิ้นสำหรับสัปดาห์นี้ (facebook, instagram, line_voom อย่างละ 1) ใช้ข้อมูลภาพรวมใน input.stats และช่วงเวลา/เทศกาลใน input.season
 น้ำเสียง อบอุ่น น่าไว้ใจ ไม่ขายของหนัก ไม่สร้างความกลัว
 ห้าม: อ้างผลการรักษาหรือคำทางการแพทย์, ใช้ชื่อ/เรื่องจริงของลูกค้า, รับประกันสิ่งที่ทำไม่ได้, บอกราคาหรือโปรที่ไม่มีใน input
+ถ้ามี input.brief (โจทย์จากเจ้าของ) ให้ทั้ง 3 โพสต์เน้นกลุ่มเป้าหมายและข้อความตามโจทย์นั้น
 ร่างข้อความชวนลูกค้าเก่ากลับมาใช้บริการ 1 ข้อความ (ไม่ใส่ชื่อ ส่งเฉพาะคนที่ยินยอมรับข่าวสาร)
 ตอบ JSON: {"posts":[{"channel":"facebook","text":"...","image_idea":"..."}],"winback":"...","notes":["..."]}`,
       normalize: (raw) => {
@@ -137,7 +138,7 @@ amount เป็นตัวเลขบาท, paid_at เป็น "YYYY-MM-DD
 STAFF_TASKS.manager = {
   report: {
     model: 'main', temperature: 0.2, maxTokens: 900,
-    prompt: (b) => `คุณคือผู้จัดการทีม AI ของ${b.brandTh} ดูแลเอเจนต์ทุกตัว (ผู้ตอบแชท ผู้ตรวจ ผู้ช่วยเจ้าของ ผู้ตรวจย้อนหลัง ผู้ฝึกสอน ผู้ประสานงาน ผู้คัดกรองผู้สมัคร ผู้ช่วยบัญชี ผู้ช่วยการตลาด) และงานตั้งเวลา
+    prompt: (b) => `คุณคือผู้จัดการทีม AI ของ${b.brandTh} ดูแลเอเจนต์ทุกตัว (ผู้ตอบแชท ผู้ตรวจ ผู้ช่วยเจ้าของ ผู้ตรวจย้อนหลัง ผู้ฝึกสอน ผู้ประสานงาน ผู้คัดกรองผู้สมัคร ผู้ช่วยบัญชี ผู้ช่วยการตลาด นักวิเคราะห์โอกาสตลาด) และงานตั้งเวลา
 เขียนรายงานเช้าถึงเจ้าของจาก input (ตัวเลขทั้งหมดระบบนับแล้ว ห้ามคำนวณใหม่ ห้ามเปลี่ยนตัวเลข ห้ามเดาสาเหตุที่ไม่มีข้อมูล)
 บอก: ภาพรวมเมื่อวาน 1–2 บรรทัด, ตัวที่ผิดปกติและสิ่งที่ระบบทำไปแล้ว (input.actions เช่น พักการทำงาน), เรื่องค้าง (input.stuck), และสิ่งที่เจ้าของควรทำวันนี้ไม่เกิน 3 ข้อ เรียงตามความสำคัญ
 ถ้าทุกอย่างปกติ ให้บอกสั้น ๆ ว่าปกติ ภาษาไทย กระชับ อ่านในมือถือ ไม่เกิน 15 บรรทัด
@@ -146,7 +147,34 @@ STAFF_TASKS.manager = {
   },
 };
 
-export const STAFF_ROLES = ['trainer', 'coordinator', 'recruiter', 'bookkeeper', 'marketer', 'manager'];
+const EFFORT = ['S', 'M', 'L'];
+const CONF = ['low', 'medium', 'high'];
+STAFF_TASKS.analyst = {
+  report: {
+    model: 'main', temperature: 0.3, maxTokens: 1800,
+    prompt: (b) => `คุณคือนักวิเคราะห์โอกาสทางการตลาดของ${b.brandTh} (บริการผู้ช่วยพาไปโรงพยาบาลและทำธุระในกรุงเทพฯ สำหรับผู้สูงอายุ คนที่อยู่ลำพัง คนป่วยหรือพักฟื้น และลูกค้าต่างชาติ ไม่ใช่บริการทางการแพทย์)
+อ่านตัวเลขภาพรวมใน input (นับโดยระบบแล้ว ไม่มีข้อมูลรายบุคคล) แล้วเสนอโอกาสที่เจ้าของทำได้จริงด้วยคนเดียว
+กติกา:
+- evidence ต้องอ้างตัวเลขที่มีใน input เท่านั้น ห้ามคำนวณตัวเลขใหม่ ห้ามแต่งสถิติตลาดหรือข้อมูลคู่แข่ง
+- ถ้าข้อมูลน้อยเกินจะสรุป ให้บอกตรง ๆ ใน risks และเสนอการทดลองเก็บข้อมูลแทน
+- suggested_action เป็นสิ่งที่ทำได้ใน 1–4 สัปดาห์ effort: S/M/L, confidence: low/medium/high
+- ห้ามเสนอสิ่งที่เป็นงานการแพทย์/พยาบาล การยกหรืออุ้มคน หรือการใช้ข้อมูลส่วนตัวลูกค้า
+- โอกาสไม่เกิน 5 ข้อ เรียงจากคุ้มที่สุด ภาษาไทย กระชับ
+ตอบ JSON: {"opportunities":[{"title":"...","evidence":"...","segment":"...","suggested_action":"...","effort":"S","expected_impact":"...","confidence":"medium"}],"risks":["..."],"experiments":[{"hypothesis":"...","metric":"...","duration":"2 สัปดาห์"}]}`,
+    normalize: (raw) => {
+      const j = extractJson(raw) || {};
+      const opportunities = (Array.isArray(j.opportunities) ? j.opportunities : []).slice(0, 5).map((o) => ({
+        title: s(o && o.title, 140), evidence: s(o && o.evidence, 500), segment: s(o && o.segment, 120), suggested_action: s(o && o.suggested_action, 500),
+        effort: EFFORT.includes(o && o.effort) ? o.effort : 'M', expected_impact: s(o && o.expected_impact, 300), confidence: CONF.includes(o && o.confidence) ? o.confidence : 'low',
+      })).filter((o) => o.title && o.evidence && o.suggested_action);
+      const experiments = (Array.isArray(j.experiments) ? j.experiments : []).slice(0, 4)
+        .map((x) => ({ hypothesis: s(x && x.hypothesis, 300), metric: s(x && x.metric, 160), duration: s(x && x.duration, 60) })).filter((x) => x.hypothesis && x.metric);
+      return { opportunities, risks: arr(j.risks, 5), experiments };
+    },
+  },
+};
+
+export const STAFF_ROLES = ['trainer', 'coordinator', 'recruiter', 'bookkeeper', 'marketer', 'manager', 'analyst'];
 
 /** Run a staff task with a model call function; returns the normalised result. */
 export async function runStaffTask(callModel, brand, role, kind, input) {

@@ -76,6 +76,9 @@
 .chip.apr-rejected{background:#f6e3e3;color:#8a1f1f}
 .approval pre{overflow-wrap:anywhere}
 
+.insights{margin:0;padding-left:1.3em;display:grid;gap:12px}
+.insights li{padding:8px 10px;border-radius:10px;background:var(--bg);display:grid;gap:4px}
+.insights li.flagged{background:var(--danger-soft)}
 /* ---------- AI team office (#/team) ---------- */
 .tstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
 .tstats>div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:2px}

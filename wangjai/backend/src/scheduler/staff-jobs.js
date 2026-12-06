@@ -167,7 +167,7 @@ const SEASON = {
   '10': 'ออกพรรษา ทอดกฐิน', '11': 'ลอยกระทง อากาศเริ่มเย็น', '12': 'วันพ่อ (5 ธ.ค.) ปีใหม่ ตรวจสุขภาพก่อนสิ้นปี',
 };
 
-export async function marketing(deps, s, nowMs) {
+export async function marketing(deps, s, nowMs, input = {}) {
   if (s.agents_marketer_enabled === false) return { skipped: 'off' };
   const today = bkkToday(nowMs);
   const recent = (await deps.repo.listBookings({ from: addDays(today, -30), to: today })).filter((b) => b.status === 'done');
@@ -178,7 +178,10 @@ export async function marketing(deps, s, nowMs) {
     average_review: scores.length >= 3 ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10 : null,
     packages: s.packages.map((p) => ({ name: p.name, hours: p.hours, price: p.price })), promo_percent: s.promo_remaining > 0 ? s.promo_percent : 0,
   };
-  const r = await staffAgent(deps, 'marketer', 'posts', { stats, season: SEASON[today.slice(5, 7)] || '' });
+  // An owner brief from the analyst page (POST insights/…/brief): title / segment / action, written by the analyst, picked by the owner.
+  const b = input && input.brief && typeof input.brief === 'object' ? input.brief : null;
+  const brief = b ? { title: String(b.title || '').slice(0, 140), segment: String(b.segment || '').slice(0, 120), action: String(b.action || '').slice(0, 500) } : null;
+  const r = await staffAgent(deps, 'marketer', 'posts', { stats, season: SEASON[today.slice(5, 7)] || '', ...(brief ? { brief } : {}) });
   if (r.failed || !r.posts.length) return { sent: false };
   const ok = [], held = [];
   for (const p of [...r.posts, ...(r.winback ? [{ channel: 'winback', text: r.winback }] : [])]) {
@@ -188,7 +191,7 @@ export async function marketing(deps, s, nowMs) {
   }
   if (held.length) await countMetric(deps.repo, 'marketer.posts.rejected', nowMs, held.length);
   const label = { facebook: 'Facebook', instagram: 'Instagram', line_voom: 'LINE VOOM', winback: 'ชวนลูกค้าเก่า (ส่งเฉพาะคนที่ยินยอมรับข่าวสาร)' };
-  const msgs = [`📣 ร่างโพสต์สัปดาห์นี้ ${ok.length} ชิ้น (ยังไม่ได้โพสต์ ตรวจแล้วโพสต์เอง)${held.length ? `\nผู้ตรวจตัดออก ${held.length} ชิ้น: ${held.map((p) => `${label[p.channel] || p.channel} (${p.reasons.join(', ') || 'ไม่ผ่าน'})`).join('; ')}` : ''}`,
+  const msgs = [`📣 ร่างโพสต์${brief ? `ตามโจทย์ "${brief.title}"` : 'สัปดาห์นี้'} ${ok.length} ชิ้น (ยังไม่ได้โพสต์ ตรวจแล้วโพสต์เอง)${held.length ? `\nผู้ตรวจตัดออก ${held.length} ชิ้น: ${held.map((p) => `${label[p.channel] || p.channel} (${p.reasons.join(', ') || 'ไม่ผ่าน'})`).join('; ')}` : ''}`,
     ...ok.slice(0, 4).map((p) => `【${label[p.channel] || p.channel}】\n${p.text}${p.image_idea ? `\n\n🖼 ไอเดียรูป: ${p.image_idea}` : ''}`)];
   const sent = await notifyOwner(deps, s, msgs.slice(0, 5));
   return { sent, drafts: ok.length, held: held.length };
