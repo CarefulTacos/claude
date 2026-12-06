@@ -164,6 +164,7 @@ test('schedules: nightly audit 02:30 and analytics export 03:00', () => {
   assert.equal(by['manager-check'].ScheduleExpression, 'rate(1 hour)');
   assert.equal(by.manager.ScheduleExpression, 'cron(10 7 * * ? *)');
   assert.equal(by['analytics-export'].ScheduleExpression, 'cron(0 3 * * ? *)');
+  assert.equal(by.assure.ScheduleExpression, 'rate(15 minutes)');
 });
 
 test('Amazon Quick prep: private analytics bucket, Glue tables match the export schema, Athena workgroup', async () => {
@@ -259,4 +260,13 @@ test('agents stack: cdk-nag clean; optional parts switch off; enableAgentCore=fa
   const v = Object.entries(off.t.findResources('AWS::Lambda::Function')).find(([k]) => k.startsWith('LineAgentFn'))![1].Properties.Environment.Variables;
   assert.equal(v.AGENTCORE_CONFIG_PARAM, undefined);
   assert.ok(!JSON.stringify(off.t.findResources('AWS::IAM::Policy')).includes('bedrock-agentcore'));
+});
+
+test('Assure calls: no Connect permission by default; with connectInstanceArn only the scheduler may call, on that instance', () => {
+  assert.ok(!JSON.stringify(t.findResources('AWS::IAM::Policy')).includes('connect:StartOutboundVoiceContact'));
+  const arn = 'arn:aws:connect:ap-southeast-1:123456789012:instance/11111111-2222-3333-4444-555555555555';
+  const w = synth({ connectInstanceArn: arn, nag: 'false' }).t;
+  const users = Object.entries(w.findResources('AWS::IAM::Policy')).filter(([, p]) => JSON.stringify(p.Properties.PolicyDocument).includes('connect:StartOutboundVoiceContact'));
+  assert.deepEqual(users.map(([id]) => id.replace(/ServiceRole.*/, '')), ['SchedulerFn']);
+  assert.ok(JSON.stringify(users[0][1].Properties.PolicyDocument).includes(arn + '/contact/*'));
 });

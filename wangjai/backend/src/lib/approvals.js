@@ -1,7 +1,7 @@
 // Human-in-the-loop approvals: which bookings wait for the owner, the Approval records, the owner's
 // LINE buttons, the decision effects, and the reminder/timeout job. All rules are code, not the model.
 //
-// Approval { id, type: booking|refund|complaint|training|applicant|slip, booking_id?, booking_code?, refund_id?,
+// Approval { id, type: booking|refund|complaint|training|applicant|slip|assure_dispatch (record_id = AS-…, check_id, fee), booking_id?, booking_code?, refund_id?,
 //            line_user_id?, assistant_id? (training), record_id? (applicant), amount?/payment_id?/kind? (slip),
 //            reasons[], summary, created_at, status: pending|approved|rejected, decided_by, decided_at, note,
 //            last_reminded_at?, customer_wait_notice_at? }
@@ -12,9 +12,10 @@ import { nowIso } from './http.js';
 import { confirmBooking, approveRefund, markPaid } from './ops.js';
 import { DISTRICTS, OTHER_PURPOSE, bkkToday } from '../../../web/src/shared/booking-rules.js';
 import { findPackage } from '../../../web/src/shared/pricing.js';
+import { assureDispatchDecision } from './assure.js';
 
 export const APPROVAL_STATUS = { pending: 'รออนุมัติ', approved: 'อนุมัติแล้ว', rejected: 'ไม่อนุมัติ' };
-export const APPROVAL_TYPES = { booking: 'การจอง', refund: 'คืนเงิน', complaint: 'ข้อร้องเรียน', training: 'ผู้ช่วยเทรนครบ', applicant: 'ผู้สมัครงาน', slip: 'สลิปโอนเงิน' };
+export const APPROVAL_TYPES = { booking: 'การจอง', refund: 'คืนเงิน', complaint: 'ข้อร้องเรียน', training: 'ผู้ช่วยเทรนครบ', applicant: 'ผู้สมัครงาน', slip: 'สลิปโอนเงิน', assure_dispatch: 'ส่งผู้ช่วยไปที่บ้าน (Assure)' };
 
 // Fixed customer texts (the model never words these).
 export const TEXT = {
@@ -73,8 +74,9 @@ export function bookingSummary(b) {
 const LABELS = {
   booking: ['อนุมัติ', 'ไม่อนุมัติ'], refund: ['อนุมัติคืนเงิน', 'ไม่อนุมัติ'], complaint: ['รับเรื่องแล้ว', 'ไม่ใช่ข้อร้องเรียน'],
   training: ['ให้ไปงานคู่รุ่นพี่', 'ให้เทรนเพิ่ม'], applicant: ['นัดสัมภาษณ์', 'ไม่รับ'], slip: ['ยืนยันรับเงิน', 'ไม่ใช่ / ตรวจเอง'],
+  assure_dispatch: ['ส่งผู้ช่วยไปที่บ้าน', 'ไม่ส่ง (ดูแลเอง)'],
 };
-const TITLES = { booking: 'จองรออนุมัติ', refund: 'คืนเงินรออนุมัติ', complaint: 'ข้อร้องเรียน', training: 'ผู้ช่วยใหม่เทรนครบ', applicant: 'ผู้สมัครงาน', slip: 'สลิปรอยืนยัน' };
+const TITLES = { booking: 'จองรออนุมัติ', refund: 'คืนเงินรออนุมัติ', complaint: 'ข้อร้องเรียน', training: 'ผู้ช่วยใหม่เทรนครบ', applicant: 'ผู้สมัครงาน', slip: 'สลิปรอยืนยัน', assure_dispatch: '🚨 Assure: ขอส่งผู้ช่วยไปที่บ้าน' };
 
 /** LINE Flex card for the owner with two postback buttons (data carries only the approval id). */
 export function approvalFlex(a, { reminder = false } = {}) {
@@ -168,6 +170,8 @@ export async function decideApproval(deps, id, { decision, by, note = '', custom
     } else if (b && b.line_user_id) {
       await deps.line.push(b.line_user_id, `เจ้าหน้าที่กำลังตรวจสอบสลิปของนัด ${b.code} และจะแจ้งกลับโดยเร็วค่ะ`);
     }
+  } else if (a.type === 'assure_dispatch') {
+    await assureDispatchDecision(deps, a, status, by);
   } else if (a.type === 'complaint' && status === 'rejected' && a.line_user_id) {
     // "Not a complaint": hand the chat back to the bot right away.
     const conv = await deps.repo.getConversation(a.line_user_id);

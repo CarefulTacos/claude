@@ -14,6 +14,7 @@ const LOOK = {
   bookkeeper: { skin: '#EBC09A', hair: '#3A2A22', style: 'bob', shirt: '#E07B39', extra: 'calculator' },
   marketer: { skin: '#E2B48C', hair: '#C8463A', style: 'cap', shirt: '#2A9DB0', extra: 'megaphone' },
   analyst: { skin: '#F1C6A2', hair: '#2B1F1A', style: 'bob', shirt: '#17784F', extra: 'glasses tablet' },
+  guardian: { skin: '#F3CDA8', hair: '#2B1F1A', style: 'bun', shirt: '#17784F', extra: 'headset phone' },
   manager: { skin: '#E6B892', hair: '#B9B9B9', style: 'side', shirt: '#EEF0F3', extra: 'glasses tie' },
 };
 const HAIR_BACK = {

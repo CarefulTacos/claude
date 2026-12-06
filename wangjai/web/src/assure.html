@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>วางใจ แอสชัวร์ · Wangjai Assure · {{BRAND_TH}}</title>
+<meta name="description" content="บริการถามไถ่ทุกวันทาง LINE สำหรับคนที่อยู่บ้านลำพัง ไม่ตอบ: เตือน โทร แจ้งครอบครัว และส่งผู้ช่วยไปที่บ้าน · Daily LINE check-ins for people who live alone in Bangkok.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="/assets/app.css">
+<style>
+main{padding-block:0 56px}
+section{padding-block:40px}
+.hero{background:linear-gradient(180deg,var(--jade-soft),var(--bg));padding-block:44px 36px}
+.hero .wrap{display:grid;gap:14px}
+.hero h1{max-width:20ch}
+.lead{font-size:1.1rem;color:var(--muted);max-width:60ch}
+.langs{display:flex;gap:6px}
+.langs button{font:inherit;font-size:.9rem;border:1.5px solid var(--jade);background:var(--surface);color:var(--jade);border-radius:999px;padding:4px 12px;cursor:pointer}
+.langs button[aria-pressed="true"]{background:var(--jade);color:var(--on-jade)}
+.emergency{border-left:4px solid var(--danger);background:var(--surface);border-radius:10px;padding:12px 16px;font-weight:600}
+.ladder{list-style:none;padding:0;margin:0;display:grid;gap:12px;counter-reset:s}
+.ladder li{display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.ladder li::before{counter-increment:s;content:counter(s);width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--jade);color:var(--on-jade);font-family:var(--f-display);font-weight:700;font-size:1.2rem}
+.ladder b{display:block}
+.who{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.who div{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.plan{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:grid;gap:10px;align-content:start;min-width:0}
+.plan.main{border:2px solid var(--jade)}
+.plan .amt{font-family:var(--f-display);font-size:2rem;font-weight:700;font-variant-numeric:tabular-nums}
+.plan .amt small{font-size:.95rem;font-weight:500;color:var(--muted)}
+.plan ul{margin:0;padding-left:1.1em;display:grid;gap:4px}
+.faq details{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.faq{display:grid;gap:10px}
+form{display:grid;gap:18px}
+.hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+[hidden]{display:none!important}
+@media (max-width:820px){.plans,.who{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="wrap"><a class="brand" href="/">{{BRAND_TH}}</a>
+  <div class="langs" role="group" aria-label="ภาษา / Language"><button type="button" data-set="th" aria-pressed="true">ไทย</button><button type="button" data-set="en" aria-pressed="false">English</button></div></div></header>
+<main>
+  <section class="hero"><div class="wrap">
+    <span class="eyebrow">วางใจ แอสชัวร์ · Wangjai Assure</span>
+    <h1 data-lang="th">อยู่บ้านคนเดียว ก็มีคนคอยถามไถ่ทุกวัน</h1>
+    <h1 data-lang="en" hidden>Living alone, with someone checking in every day</h1>
+    <p class="lead" data-lang="th">ทุกวันเราทักทายทาง LINE แค่กด "สบายดี ✅" หากเงียบหายไป ทีมวางใจจะเตือน โทรหา แจ้งครอบครัว และส่งผู้ช่วยไปที่บ้านเมื่อจำเป็น ด้วยน้ำใจและความใส่ใจแบบไทย อย่างสุภาพและเป็นส่วนตัว</p>
+    <p class="lead" data-lang="en" hidden>Every day we greet you on LINE. Just tap "I'm fine ✅". If we don't hear back, we remind you, call you, tell your family, and send an assistant to your home when needed — with warm, discreet Thai hospitality.</p>
+    <p class="emergency" data-lang="th">Assure ไม่ใช่บริการฉุกเฉิน หากมีเหตุฉุกเฉิน โทร 1669 ทันที</p>
+    <p class="emergency" data-lang="en" hidden>Assure is not an emergency service. In an emergency, call 1669 immediately.</p>
+    <div><a class="btn" href="#join"><span data-lang="th">ลงชื่อสนใจ</span><span data-lang="en" hidden>Register interest</span></a></div>
+  </div></section>
+
+  <section><div class="wrap stack">
+    <h2 data-lang="th">เหมาะกับใคร</h2><h2 data-lang="en" hidden>Who it is for</h2>
+    <div class="who" data-lang="th">
+      <div><b>ผู้สูงอายุที่อยู่ลำพัง</b><p class="small muted">ลูกหลานทำงานไกลหรืออยู่ต่างประเทศ</p></div>
+      <div><b>คนวัยทำงานที่อยู่คนเดียว</b><p class="small muted">ป่วยหรือเพิ่งพักฟื้น อยากมีคนเช็กว่ายังโอเค</p></div>
+      <div><b>ผู้ป่วยที่ต้องไปโรงพยาบาลบ่อย</b><p class="small muted">ใช้คู่กับบริการพาไปทุกธุระ ได้ส่วนลด</p></div>
+      <div><b>ชาวต่างชาติในกรุงเทพฯ</b><p class="small muted">ข้อความและการโทรเป็นภาษาอังกฤษได้</p></div>
+    </div>
+    <div class="who" data-lang="en" hidden>
+      <div><b>Older people living alone</b><p class="small muted">Family working far away or overseas</p></div>
+      <div><b>Adults who live alone</b><p class="small muted">Unwell or recovering, and want someone to notice</p></div>
+      <div><b>Frequent hospital visitors</b><p class="small muted">Pairs with our escort service at a discount</p></div>
+      <div><b>Expats in Bangkok</b><p class="small muted">Messages and calls in English</p></div>
+    </div>
+  </div></section>
+
+  <section><div class="wrap stack">
+    <h2 data-lang="th">เมื่อไม่มีคำตอบ เราทำอะไรบ้าง</h2><h2 data-lang="en" hidden>What happens if you don't reply</h2>
+    <ol class="ladder" data-lang="th">
+      <li><div><b>ทักทายทาง LINE ตามเวลาที่ตกลง</b><span class="small muted">วันละ 1–2 ครั้ง ระหว่าง 07:00–20:00 กด "สบายดี ✅" หรือพิมพ์ "สบายดี"</span></div></li>
+      <li><div><b>เตือนอีกครั้งหลัง 1 ชั่วโมง</b><span class="small muted">ไม่ส่งข้อความใหม่ตอนกลางคืน ยกเว้นเรื่องที่กำลังติดตามอยู่</span></div></li>
+      <li><div><b>โทรหา 2 ครั้ง</b><span class="small muted">เมื่อเงียบเกิน 24 / 6 / 3 ชั่วโมง ตามแพ็กเกจ</span></div></li>
+      <li><div><b>แจ้งผู้ติดต่อฉุกเฉิน</b><span class="small muted">ทาง LINE และโทรศัพท์ ให้ช่วยติดต่อและกดยืนยันผล</span></div></li>
+      <li><div><b>ส่งผู้ช่วยไปที่บ้าน</b><span class="small muted">เจ้าของวางใจอนุมัติทุกครั้ง ผู้ช่วยไม่งัดเข้าบ้าน: ติดต่อนิติบุคคล/ผู้ถือกุญแจ และโทร 1669 หรือ 191 เมื่อจำเป็น</span></div></li>
+    </ol>
+    <ol class="ladder" data-lang="en" hidden>
+      <li><div><b>A LINE greeting at your agreed time</b><span class="small muted">1–2 times a day between 07:00 and 20:00. Tap "I'm fine ✅" or type "fine".</span></div></li>
+      <li><div><b>A reminder after 1 hour</b><span class="small muted">No new messages at night, only follow-ups already under way.</span></div></li>
+      <li><div><b>Two phone calls</b><span class="small muted">After 24 / 6 / 3 hours of silence, depending on the plan.</span></div></li>
+      <li><div><b>Your emergency contacts are told</b><span class="small muted">On LINE and by phone, and asked to confirm.</span></div></li>
+      <li><div><b>An assistant visits your home</b><span class="small muted">Always approved by the Wangjai owner. We never force entry: we contact the building office or key holder and call 1669 or 191 when needed.</span></div></li>
+    </ol>
+    <p class="small muted" data-lang="th">ตอบเมื่อไหร่ก็ตาม เรื่องจะปิดทันที · ไปค้างนอกบ้าน พิมพ์ "ไม่อยู่บ้าน 3 วัน" เพื่องดเช็กอิน</p>
+    <p class="small muted" data-lang="en" hidden>Any reply closes it at once · Travelling? Type "away 3 days" to pause check-ins.</p>
+  </div></section>
+
+  <section id="plans"><div class="wrap stack">
+    <h2 data-lang="th">แพ็กเกจ</h2><h2 data-lang="en" hidden>Plans</h2>
+    <div class="plans" id="plan-list"></div>
+    <p class="small muted" id="plan-note"></p>
+  </div></section>
+
+  <section><div class="wrap stack">
+    <h2 data-lang="th">ความยินยอมและข้อมูลส่วนตัว</h2><h2 data-lang="en" hidden>Consent and privacy</h2>
+    <div class="faq" data-lang="th">
+      <details><summary>ใครต้องเป็นคนยินยอม</summary><p>ผู้รับบริการต้องยินยอมด้วยตัวเอง ไม่ใช่แค่ลูกหลาน เราจะโทรคุยหรือพบตัวก่อนเริ่มบริการ เพื่ออธิบายว่าเราจะทักทาย โทร แจ้งใคร และส่งผู้ช่วยไปที่บ้านเมื่อใด</p></details>
+      <details><summary>เราเก็บข้อมูลอะไร</summary><p>ชื่อเรียก เบอร์โทร LINE ผู้ติดต่อฉุกเฉิน ผู้ถือกุญแจ/นิติบุคคล ที่อยู่ และบัตรข้อมูลสุขภาพ (ถ้าคุณให้) ซึ่งเจ้าของเห็นคนเดียว ไม่ส่งให้ AI และไม่ส่งใน LINE · ประวัติเช็กอินเก็บ 90 วัน เหตุการณ์ที่ต้องโทรหรือส่งผู้ช่วยเก็บ 1 ปี · ยกเลิกแล้วลบภายใน 30 วัน เว้นแต่มีข้อโต้แย้ง</p></details>
+      <details><summary>ใช้ AI ทำอะไร</summary><p>ข้อความเช็กอินและขั้นตอนต่าง ๆ เป็นระบบอัตโนมัติที่เขียนกฎไว้ การโทรใช้เสียงสังเคราะห์ อ่านข้อความสั้น ๆ ไม่มีชื่อหรือข้อมูลสุขภาพ การส่งผู้ช่วยไปที่บ้านต้องให้เจ้าของอนุมัติทุกครั้ง</p></details>
+    </div>
+    <div class="faq" data-lang="en" hidden>
+      <details><summary>Who has to consent?</summary><p>The person being checked on must agree personally, not only their family. We talk with them by phone or in person before we start.</p></details>
+      <details><summary>What data do you keep?</summary><p>Name, phone, LINE, emergency contacts, key holder or building office, address, and an optional medical info card that only the owner sees (never sent to AI or over LINE). Check-in history 90 days, incidents 1 year, deleted within 30 days after cancellation unless there is a dispute.</p></details>
+      <details><summary>How is AI used?</summary><p>Check-ins and follow-ups run on fixed rules. Calls use a synthetic voice reading a short message without names or health details. Every home visit is approved by the owner.</p></details>
+    </div>
+  </div></section>
+
+  <section id="join"><div class="wrap" style="max-width:760px">
+    <div id="form-area" class="stack">
+      <h2 data-lang="th">ลงชื่อสนใจ</h2><h2 data-lang="en" hidden>Register your interest</h2>
+      <p class="small muted" data-lang="th">ยังไม่มีการเก็บเงิน เจ้าของจะติดต่อกลับเพื่อคุยรายละเอียดและขอความยินยอมจากผู้รับบริการ</p>
+      <p class="small muted" data-lang="en" hidden>Nothing is charged now. The owner will contact you to talk it through and to ask the person themselves for consent.</p>
+      <form id="interest" novalidate>
+        <div class="hp" aria-hidden="true"><label>เว็บไซต์ <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+        <fieldset><legend>ติดต่อกลับ · Contact</legend>
+          <div class="grid2">
+            <label>ชื่อ · Name <input type="text" name="name" maxlength="80" autocomplete="name" required><span class="err" id="err-name"></span></label>
+            <label>เบอร์โทร · Phone <input type="tel" name="phone" maxlength="20" autocomplete="tel" required><span class="err" id="err-phone"></span></label>
+            <label>LINE ID <span class="hint">ไม่บังคับ · optional</span><input type="text" name="line_id" maxlength="80"></label>
+            <label>อีเมล · Email <span class="hint">ไม่บังคับ · optional</span><input type="email" name="email" maxlength="120"><span class="err" id="err-email"></span></label>
+          </div>
+          <div class="label">สมัครให้ · For
+            <div class="choices"><label><input type="radio" name="for_whom" value="self" checked> ตัวเอง · myself</label><label><input type="radio" name="for_whom" value="family"> ครอบครัว · family</label></div></div>
+          <div class="grid2">
+            <label>แพ็กเกจที่สนใจ · Plan <select name="plan" id="plan-select"><option value="">ยังไม่แน่ใจ · not sure</option></select></label>
+            <label>ภาษา · Language <select name="language"><option value="th">ไทย</option><option value="en">English</option></select></label>
+          </div>
+          <label>เล่าให้ฟังเพิ่ม · Anything we should know <span class="hint">ไม่ต้องใส่ข้อมูลสุขภาพ · no health details please</span><textarea name="note" maxlength="800" rows="3"></textarea></label>
+        </fieldset>
+        <label class="check"><input type="checkbox" name="consent"> ยินยอมให้ {{BRAND_TH}} ติดต่อกลับตาม<a href="privacy.html">นโยบายความเป็นส่วนตัว</a> · I agree to be contacted under the privacy policy</label>
+        <span class="err" id="err-consent"></span>
+        <p class="err" id="form-error" role="alert"></p>
+        <div><button class="btn" type="submit" id="send">ส่ง · Send</button></div>
+      </form>
+    </div>
+    <div id="done" class="card stack" hidden>
+      <h2>ขอบคุณค่ะ · Thank you</h2>
+      <p>เจ้าของจะติดต่อกลับภายใน 1 วันทำการ หรือทักเราทาง LINE {{LINE_ID}} · We will be in touch within one working day, or message us on LINE {{LINE_ID}}.</p>
+    </div>
+  </div></section>
+</main>
+<footer class="wrap small muted" style="padding-block:24px"><p>{{BRAND_TH}} · <a href="/">หน้าแรก</a> · <a href="privacy.html">นโยบายความเป็นส่วนตัว</a> · <a href="terms.html">เงื่อนไขบริการ</a></p><p>ไม่ใช่บริการฉุกเฉินหรือบริการทางการแพทย์ · Not an emergency or medical service · 1669</p></footer>
+<script type="module" src="/assets/assure.js"></script>
+</body>
+</html>

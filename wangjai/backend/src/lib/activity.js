@@ -30,6 +30,9 @@ export const CHARACTERS = [
     does: ['วันพุธอ่านตัวเลขภาพรวม (ไม่มีชื่อ/เบอร์) เสนอโอกาส ความเสี่ยง และการทดลอง'], cannot: ['ใช้ตัวเลขที่ไม่มีในข้อมูล (โค้ดติดธง)', 'ทำอะไรเอง (เจ้าของกดส่งโจทย์ให้ป๊อปเอง)'] },
   { role: 'manager', name: 'คุณเมฆ', title: 'ผู้จัดการทีม', zone: 'manager', flag: 'agents_manager_enabled',
     does: ['เดินตรวจทีมทุกชั่วโมง', 'พักตัวที่ล่มเกินเกณฑ์ และแจ้งเจ้าของ', '07:10 สรุปเมื่อวาน'], cannot: ['พักภูมิ ใบเตย ครูแป้ง', 'อนุมัติ จ่ายเงิน จอง จ้างคน หรือแก้กฎ'] },
+  { role: 'guardian', name: 'ฟ้าใส', title: 'ผู้ดูแลเช็กอิน Assure', zone: 'front', flag: 'agents_assure_enabled',
+    does: ['ทักทายสมาชิก Assure ทาง LINE ตามเวลา', 'เตือน → โทร → แจ้งผู้ติดต่อฉุกเฉินเมื่อไม่มีคำตอบ', 'ขอเจ้าของส่งผู้ช่วยไปที่บ้าน'],
+    cannot: ['ส่งผู้ช่วยเองโดยเจ้าของไม่อนุมัติ', 'อ่านบัตรข้อมูลสุขภาพ หรือส่งข้อมูลสุขภาพให้ AI', 'ทำหน้าที่แทนบริการฉุกเฉิน 1669'] },
 ];
 export const ROLES = CHARACTERS.map((c) => c.role);
 
@@ -40,6 +43,9 @@ export const TASK_LABEL = {
   'trainer.roleplay': 'ฝึกคุยกับผู้ช่วยใหม่', 'trainer.ask': 'ตอบคำถามผู้ช่วยใหม่',
   'coordinator.family_report': 'เรียบเรียงรายงานถึงครอบครัว', 'recruiter.screen': 'อ่านใบสมัคร',
   'bookkeeper.slip': 'อ่านสลิปโอนเงิน', 'bookkeeper.payroll': 'สรุปค่าผู้ช่วย', 'marketer.posts': 'ร่างโพสต์', 'analyst.report': 'วิเคราะห์โอกาสตลาด',
+  'guardian.checkin': 'ส่งเช็กอิน Assure', 'guardian.remind': 'เตือนเช็กอิน', 'guardian.call': 'โทรหาสมาชิก', 'guardian.contacts': 'แจ้งผู้ติดต่อฉุกเฉิน',
+  'guardian.dispatch': 'ขอส่งผู้ช่วยไปที่บ้าน', 'guardian.closed': 'ปิดเรื่องเช็กอิน', 'guardian.link': 'ผูก LINE สมาชิก', 'guardian.away': 'บันทึกไม่อยู่บ้าน',
+  'guardian.companion': 'โทรคุยประจำสัปดาห์', 'guardian.summary': 'สรุปรายเดือนถึงครอบครัว',
   'manager.report': 'เขียนรายงานเช้า', 'manager.check': 'เดินตรวจทีม', 'manager.pause': 'พักสมาชิกที่ล่ม',
 };
 export const OUTCOME_LABEL = { ok: 'เรียบร้อย', held: 'ส่งให้เจ้าของดู', blocked: 'ไม่ให้ผ่าน', failed: 'ทำไม่สำเร็จ', error: 'ระบบล่ม' };

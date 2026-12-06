@@ -1,4 +1,4 @@
-// EventBridge Scheduler target: input { job: 'reminders' | 'payment-expiry' | 'post-visit' | 'digest' | 'followups' | 'approvals' | 'audit' | 'analytics-export' }.
+// EventBridge Scheduler target: input { job: 'reminders' | 'payment-expiry' | 'post-visit' | 'digest' | 'followups' | 'approvals' | 'audit' | 'analytics-export' | 'assure' }.
 // Also invoked asynchronously with { job: 'owner-brief', approvalId } right after an approval card is sent.
 import { awsDeps } from './deps.js';
 import { runJob } from '../scheduler/jobs.js';
